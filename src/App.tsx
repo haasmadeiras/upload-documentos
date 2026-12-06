@@ -26,6 +26,7 @@ import AdminCategoryDocuments from './pages/admin/CategoryDocuments'
 import AdminPendingDocuments from './pages/admin/PendingDocuments'
 import AdminExpiringDocuments from './pages/admin/ExpiringDocuments'
 import AdminCompliance from './pages/admin/Compliance'
+import AdminUploadDocuments from './pages/admin/UploadDocuments'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -60,6 +61,7 @@ const App = () => (
                 <Route path="/admin/documents/pending" element={<AdminPendingDocuments />} />
                 <Route path="/admin/documents/expiring" element={<AdminExpiringDocuments />} />
                 <Route path="/admin/compliance" element={<AdminCompliance />} />
+                <Route path="/admin/upload-documentos" element={<AdminUploadDocuments />} />
               </Route>
 
               <Route element={<ProtectedRoute />}>

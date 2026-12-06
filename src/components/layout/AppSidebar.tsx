@@ -14,6 +14,7 @@ import {
   Briefcase,
   TreePine,
   Folder,
+  UploadCloud,
 } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import pb from '@/lib/pocketbase/client'
@@ -44,6 +45,9 @@ export function AppSidebar() {
   const [categories, setCategories] = useState<any[]>([])
 
   const isMaster = user?.isAdmin === true || user?.role === 'Admin'
+  const isColaborador = user?.role === 'Colaborador'
+  // UPLOAD DE DOCUMENTOS: visível apenas para os perfis Admin e Colaborador.
+  const canUploadDocuments = isMaster || isColaborador
 
   useEffect(() => {
     pb.collection('document_categories')
@@ -84,9 +88,15 @@ export function AppSidebar() {
     { title: 'Veículos', url: '/admin/vehicles', icon: Truck },
     { title: 'Contratados', url: '/admin/contracts', icon: Briefcase },
     { title: 'Florestas', url: '/admin/forests', icon: TreePine },
+    ...(canUploadDocuments
+      ? [{ title: 'UPLOAD DE DOCUMENTOS', url: '/admin/upload-documentos', icon: UploadCloud }]
+      : []),
   ]
 
   const stakeholderItems = [
+    ...(canUploadDocuments
+      ? [{ title: 'UPLOAD DE DOCUMENTOS', url: '/admin/upload-documentos', icon: UploadCloud }]
+      : []),
     { title: 'Meu Painel', url: '/portal', icon: LayoutDashboard },
     {
       title: 'Meus Documentos',

@@ -10,7 +10,7 @@ export function SessionManager() {
   const clearAppStore = appStore?.logout || (() => appStore?.login?.(null)) || (() => {})
   const navigate = useNavigate()
   const { toast } = useToast()
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const INACTIVITY_TIME = 30 * 60 * 1000 // 30 minutes
 
