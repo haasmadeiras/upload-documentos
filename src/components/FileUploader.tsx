@@ -116,7 +116,7 @@ export function FileUploader({
       {!file ? (
         <div
           className={cn(
-            'flex flex-col items-center justify-center w-full h-48 border-2 border-dashed rounded-lg transition-colors bg-secondary/30',
+            'relative flex flex-col items-center justify-center w-full h-48 border-2 border-dashed rounded-lg transition-colors bg-secondary/30',
             isDragging
               ? 'border-primary bg-primary/5'
               : 'border-muted-foreground/25 hover:bg-secondary/50',

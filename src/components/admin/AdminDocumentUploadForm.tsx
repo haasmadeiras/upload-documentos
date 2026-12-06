@@ -46,6 +46,10 @@ const TARGET_FIELD: Record<string, string> = {
   forest: 'forest_area',
 }
 
+// Campos possíveis de vínculo em `documents`; usados para buscar o documento
+// existente de um requisito dentro de um alvo (fornecedor/colaborador/veículo/…).
+const TARGET_FIELDS = Object.values(TARGET_FIELD)
+
 /**
  * Formulário de upload de documentos para usuários Admin/Colaborador.
  * Reutiliza exatamente o mesmo fluxo do portal do fornecedor
@@ -111,9 +115,11 @@ export function AdminDocumentUploadForm({
   const loadData = async () => {
     if (!user || !definition?.id) return
     try {
-      const targetField = TARGET_FIELD[target.tab]
+      // O documento pode estar vinculado a qualquer tipo de cadastro
+      // (fornecedor, colaborador, veículo, contrato ou área florestal).
+      const targetFilter = TARGET_FIELDS.map((f) => `${f} = "${target.id}"`).join(' || ')
       const docs = await pb.collection('documents').getFullList({
-        filter: `${targetField} = "${target.id}" && definition = "${definition.id}"`,
+        filter: `(${targetFilter}) && definition = "${definition.id}"`,
         sort: '-created',
         limit: 1,
         requestKey: null,
