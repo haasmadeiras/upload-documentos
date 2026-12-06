@@ -87,7 +87,7 @@ const formSchema = z
     email: z.string().email('E-mail inválido'),
     tax_id: z.string().min(14, 'Documento inválido'),
     person_type: z.enum(['PF', 'PJ']),
-    supplier_type: z.enum(['MATRIZ', 'FILIAL']).default('MATRIZ'),
+    supplier_type: z.enum(['MATRIZ', 'FILIAL']),
     parent_supplier: z.string().optional().nullable(),
     phone: z.string().optional(),
     legal_name: z.string().optional(),
@@ -426,7 +426,11 @@ export default function AdminSuppliers() {
           : currentSupplier.forest_area
             ? [currentSupplier.forest_area]
             : []
-        const newForestIds = payload.forest_area || []
+        const newForestIds = Array.isArray(payload.forest_area)
+          ? payload.forest_area
+          : payload.forest_area
+            ? [payload.forest_area]
+            : []
 
         await updateSupplier(editingId, payload)
 

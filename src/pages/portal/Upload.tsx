@@ -70,7 +70,7 @@ export default function PortalUpload() {
   }, [validating, existingDoc])
 
   useEffect(() => {
-    let interval: NodeJS.Timeout
+    let interval: ReturnType<typeof setInterval>
     if (validating) {
       setProgressValue(0)
       interval = setInterval(() => {

@@ -74,7 +74,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newUpload: UploadedDoc = {
       id: `u${Date.now()}`,
       reqId,
-      status: 'Em Análise',
+      status: 'Pending',
       fileName: file.name,
       uploadDate: new Date().toISOString(),
     }

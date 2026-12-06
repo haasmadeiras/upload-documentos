@@ -47,14 +47,14 @@ export const mockUploads: UploadedDoc[] = [
   {
     id: 'u1',
     reqId: 'r1',
-    status: 'Aprovado',
+    status: 'Approved',
     fileName: 'contrato_social_v2.pdf',
     uploadDate: '2023-10-15T10:00:00Z',
   },
   {
     id: 'u2',
     reqId: 'r2',
-    status: 'Rejeitado',
+    status: 'Rejected',
     fileName: 'cnd_desatualizada.pdf',
     uploadDate: '2023-10-16T14:30:00Z',
     comments: 'Documento vencido. Favor enviar a versão mais recente.',

@@ -85,7 +85,7 @@ const formSchema = z
     phone: z.string().optional(),
     legal_name: z.string().optional(),
     address: z.string().optional(),
-    active: z.boolean().default(true),
+    active: z.boolean(),
   })
   .superRefine((data, ctx) => {
     if (data.person_type === 'PF' && !isValidCPF(data.tax_id)) {

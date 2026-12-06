@@ -174,10 +174,18 @@ export default function PortalEmployeeDetails() {
                     <div className="flex items-center gap-2">
                       {def.name}
                       {status === 'Rejected' && (
-                        <AlertCircle className="w-4 h-4 text-rose-500" title="Rejeitado" />
+                        <AlertCircle
+                          className="w-4 h-4 text-rose-500"
+                          aria-label="Rejeitado"
+                          role="img"
+                        />
                       )}
                       {status === 'Vencido' && (
-                        <AlertCircle className="w-4 h-4 text-orange-500" title="Vencido" />
+                        <AlertCircle
+                          className="w-4 h-4 text-orange-500"
+                          aria-label="Vencido"
+                          role="img"
+                        />
                       )}
                     </div>
                     {def.validity_days > 0 && (

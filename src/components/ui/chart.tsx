@@ -248,7 +248,15 @@ const ChartLegendContent = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<'div'> &
     Pick<RechartsPrimitive.LegendProps, 'verticalAlign'> & {
-      payload?: RechartsPrimitive.LegendPayload[]
+      // recharts 2.x não exporta LegendPayload; o payload do Legend é estrutural.
+      payload?: Array<{
+        value?: unknown
+        id?: string
+        type?: string
+        color?: string
+        dataKey?: string | number
+        label?: string
+      }>
       hideIcon?: boolean
       nameKey?: string
     }
@@ -274,7 +282,7 @@ const ChartLegendContent = React.forwardRef<
 
         return (
           <div
-            key={item.value}
+            key={String(item.value)}
             className={cn(
               'flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground',
             )}

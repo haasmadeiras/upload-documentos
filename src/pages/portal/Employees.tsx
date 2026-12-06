@@ -691,7 +691,8 @@ export default function PortalEmployees() {
                         {status === 'Vencido' && (
                           <AlertCircle
                             className="w-4 h-4 text-orange-500"
-                            title="Possui documentos vencidos"
+                            aria-label="Possui documentos vencidos"
+                            role="img"
                           />
                         )}
                       </div>
