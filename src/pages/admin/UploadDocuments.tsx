@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
 import {
   UploadCloud,
   FileText,
@@ -11,7 +10,8 @@ import {
   ArrowLeft,
   Search,
   X,
-  ChevronLeft,
+  UserPlus,
+  Truck,
 } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/hooks/use-auth'
@@ -19,10 +19,13 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { AdminDocumentUploadForm } from '@/components/admin/AdminDocumentUploadForm'
-import { DocumentCategory, getDocumentCategories } from '@/services/document_categories'
-import { DocumentDefinition, getDocumentDefinitions } from '@/services/document_definitions'
+import { EntityCreateDialogs } from '@/components/admin/EntityCreateDialogs'
+import { ModuleRequirements } from '@/components/admin/ModuleRequirements'
+import { getDocumentDefinitions } from '@/services/document_definitions'
+import type { DocumentDefinition } from '@/services/document_definitions'
+
+import type { ForestArea } from '@/services/forest_areas'
 import { getCorporateGroupUserIds } from '@/services/suppliers'
 
 /** Módulos/áreas que um fornecedor pode ter, com o campo de vínculo em `documents`. */
@@ -30,7 +33,7 @@ const MODULES = [
   { key: 'supplier', label: 'Empresa (Fornecedor)', icon: Building2, docField: 'supplier' },
   { key: 'employee', label: 'Colaboradores', icon: Users, docField: 'employee' },
   { key: 'vehicle', label: 'Veículos', icon: Car, docField: 'vehicle' },
-  { key: 'contract', label: 'Contratos', icon: FileSignature, docField: 'contract' },
+  { key: 'contract', label: 'Contratados', icon: FileSignature, docField: 'contract' },
   { key: 'forest', label: 'Áreas Florestais', icon: TreePine, docField: 'forest_area' },
 ] as const
 
@@ -43,9 +46,17 @@ interface SelectedModule {
   label: string
 }
 
+/** Categorias que aparecem como requisitos na visão do fornecedor, por módulo. */
+const MODULE_CATEGORY_NAMES: Record<ModuleKey, string[]> = {
+  supplier: ['Fornecedor', 'Matrícula', 'Floresta'],
+  employee: ['Funcionário'],
+  vehicle: ['Veículos'],
+  contract: ['Contratados'],
+  forest: ['Floresta', 'Matrícula'],
+}
+
 export default function AdminUploadDocuments() {
   const { user } = useAuth()
-  const navigate = useNavigate()
 
   const [search, setSearch] = useState('')
   const [suppliers, setSuppliers] = useState<any[]>([])
@@ -55,6 +66,10 @@ export default function AdminUploadDocuments() {
   const [selectedSupplier, setSelectedSupplier] = useState<any | null>(null)
   /** Módulo/cadastro selecionado no passo 3 (null = resumo do fornecedor). */
   const [selectedModule, setSelectedModule] = useState<SelectedModule | null>(null)
+  /** Requisito (definição de documento) selecionado no passo 4 (null = lista de requisitos). */
+  const [selectedDefinition, setSelectedDefinition] = useState<DocumentDefinition | null>(null)
+  /** Definições de documento carregadas uma vez (com a categoria expandida). */
+  const [definitions, setDefinitions] = useState<DocumentDefinition[]>([])
 
   // Perfis permitidos: Admin (ou isAdmin) e Colaborador — igual às demais telas admin.
   const isAdminOrColab =
@@ -77,6 +92,15 @@ export default function AdminUploadDocuments() {
   useEffect(() => {
     if (!isAdminOrColab) return
     loadSuppliers()
+    // Carrega definições (com a categoria expandida) para o passo 3.
+    ;(async () => {
+      try {
+        const defs = await getDocumentDefinitions()
+        setDefinitions(defs)
+      } catch (err) {
+        console.error('Erro ao carregar definições de documentos:', err)
+      }
+    })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -94,7 +118,6 @@ export default function AdminUploadDocuments() {
     return haystack.includes(q)
   })
 
-  // Título do passo 2: usa o título do documento como h1 (um h1 por tela).
   if (!isAdminOrColab) {
     return (
       <div className="p-8 text-center text-red-500">
@@ -103,16 +126,40 @@ export default function AdminUploadDocuments() {
     )
   }
 
-  if (selectedSupplier && selectedModule) {
+  // Passo 4: formulário de upload do requisito (definição + alvo corretos).
+  if (selectedSupplier && selectedModule && selectedDefinition) {
     return (
       <AdminDocumentUploadForm
-        definition={selectedModule as any}
+        definition={selectedDefinition}
         target={{
           tab: selectedModule.key,
           id: selectedModule.targetId,
           label: selectedModule.label,
         }}
+        onBack={() => setSelectedDefinition(null)}
+      />
+    )
+  }
+
+  // Passo 3: requisitos do módulo/cadastro selecionado.
+  if (selectedSupplier && selectedModule) {
+    const categoryNames = MODULE_CATEGORY_NAMES[selectedModule.key] || []
+    const moduleDefinitions = definitions.filter((d) => {
+      const cat = d.expand?.category
+      if (!cat) return false
+      const label = cat.name || ''
+      if (categoryNames.includes(label)) return true
+      // Fallback: casa também por id, caso o nome da categoria mude no banco.
+      return categoryNames.includes(cat.id)
+    })
+    return (
+      <ModuleRequirements
+        moduleKey={selectedModule.key}
+        targetId={selectedModule.targetId}
+        label={`${selectedModule.label} — ${selectedSupplier.legal_name || selectedSupplier.name}`}
+        definitions={moduleDefinitions}
         onBack={() => setSelectedModule(null)}
+        onAnexar={(def) => setSelectedDefinition(def)}
       />
     )
   }
@@ -223,7 +270,8 @@ export default function AdminUploadDocuments() {
 
   /**
    * Passo 2: módulos/áreas do fornecedor. Mostra os cadastros dele (colaboradores,
-   * veículos, contratos, áreas florestais) e os requisitos de documento por módulo.
+   * veículos, contratos, áreas florestais). Cada módulo com cadastro próprio tem
+   * botão "Cadastrar" (EntityCreateDialogs) e "Anexar documentos" por registro.
    */
   function SupplierModulesView({
     supplier,
@@ -237,12 +285,15 @@ export default function AdminUploadDocuments() {
     const [employees, setEmployees] = useState<any[]>([])
     const [vehicles, setVehicles] = useState<any[]>([])
     const [contracts, setContracts] = useState<any[]>([])
-    const [forests, setForests] = useState<any[]>([])
+    const [forests, setForests] = useState<ForestArea[]>([])
     const [loading, setLoading] = useState(true)
+    const [dialogModule, setDialogModule] = useState<'employee' | 'vehicle' | 'contract' | null>(
+      null,
+    )
+    const [dialogOpen, setDialogOpen] = useState(false)
 
-    useEffect(() => {
-      let cancelled = false
-      const load = async () => {
+    const loadEntities = useCallback(
+      async (cancelled = false) => {
         try {
           // Usuários do grupo corporativo do fornecedor (matriz + filiais).
           let userIds: string[] = []
@@ -267,18 +318,32 @@ export default function AdminUploadDocuments() {
           setEmployees(emps)
           setVehicles(vehs)
           setContracts(ctrs)
-          setForests(fsts)
+          setForests(fsts as unknown as ForestArea[])
         } catch (err) {
           console.error('Erro ao carregar cadastros do fornecedor:', err)
         } finally {
           if (!cancelled) setLoading(false)
         }
-      }
-      load()
-      return () => {
-        cancelled = true
-      }
-    }, [supplier.id])
+      },
+      [supplier.id],
+    )
+
+    useEffect(() => {
+      void loadEntities()
+    }, [loadEntities])
+
+    // Atualiza as listas em tempo real (criações via EntityCreateDialogs e portal).
+    useRealtime('employees', () => void loadEntities())
+    useRealtime('vehicles', () => void loadEntities())
+    useRealtime('contracts', () => void loadEntities())
+    useRealtime('forest_areas', () => void loadEntities())
+
+    const supplierUserId = (employees[0]?.user as string) || supplier.id
+
+    const openCreate = (mod: 'employee' | 'vehicle' | 'contract') => {
+      setDialogModule(mod)
+      setDialogOpen(true)
+    }
 
     const supplierLabel = supplier.legal_name || supplier.name
 
@@ -300,6 +365,19 @@ export default function AdminUploadDocuments() {
             </p>
           </div>
         </div>
+
+        {/* Diálogos de cadastro rápido (Funcionário / Veículo / Contratado). */}
+        <EntityCreateDialogs
+          module={dialogModule}
+          open={dialogOpen}
+          onOpenChange={(open) => {
+            setDialogOpen(open)
+            if (!open) setDialogModule(null)
+          }}
+          supplierUserId={supplierUserId}
+          forestAreas={forests}
+          onCreated={() => void loadEntities()}
+        />
 
         {loading ? (
           <div className="flex justify-center p-8">
@@ -331,6 +409,9 @@ export default function AdminUploadDocuments() {
               }))}
               emptyText="Nenhum colaborador cadastrado para este fornecedor."
               onSelect={onSelectModule}
+              onCreate={() => openCreate('employee')}
+              createLabel="Cadastrar"
+              createIcon={<UserPlus className="w-4 h-4" />}
             />
             <ModuleSection
               moduleKey="vehicle"
@@ -343,18 +424,24 @@ export default function AdminUploadDocuments() {
               }))}
               emptyText="Nenhum veículo cadastrado para este fornecedor."
               onSelect={onSelectModule}
+              onCreate={() => openCreate('vehicle')}
+              createLabel="Cadastrar"
+              createIcon={<Truck className="w-4 h-4" />}
             />
             <ModuleSection
               moduleKey="contract"
-              title="Contratos"
+              title="Contratados"
               icon={<FileSignature className="w-4 h-4 text-primary shrink-0" />}
               items={contracts.map((c) => ({
                 id: c.id,
                 label: c.contract_number || c.title || c.id,
-                subtitle: [c.start_date, c.end_date].filter(Boolean).join(' → '),
+                subtitle: [c.description].filter(Boolean).join(' • '),
               }))}
-              emptyText="Nenhum contrato cadastrado para este fornecedor."
+              emptyText="Nenhum contratado cadastrado para este fornecedor."
               onSelect={onSelectModule}
+              onCreate={() => openCreate('contract')}
+              createLabel="Cadastrar"
+              createIcon={<FileSignature className="w-4 h-4" />}
             />
             <ModuleSection
               moduleKey="forest"
@@ -376,8 +463,9 @@ export default function AdminUploadDocuments() {
 }
 
 /**
- * Passo 3: requisitos de um cadastro (document_definitions por categoria),
- * com o status do documento existente e o botão para anexar/reenviar.
+ * Passo 2 (lista de um módulo): mostra os cadastros do fornecedor naquele módulo,
+ * com botão "Cadastrar" (quando o módulo tem cadastro próprio) e "Anexar documentos"
+ * por registro, que leva à lista de requisitos daquele cadastro.
  */
 function ModuleSection({
   moduleKey,
@@ -386,6 +474,9 @@ function ModuleSection({
   items,
   emptyText,
   onSelect,
+  onCreate,
+  createLabel,
+  createIcon,
 }: {
   moduleKey: ModuleKey
   title: string
@@ -393,11 +484,13 @@ function ModuleSection({
   items: { id: string; label: string; subtitle?: string }[]
   emptyText?: string
   onSelect: (mod: SelectedModule) => void
+  onCreate?: () => void
+  createLabel?: string
+  createIcon?: React.ReactNode
 }) {
-  const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
 
-  if (items.length === 0) {
+  if (items.length === 0 && !onCreate) {
     return (
       <Card>
         <CardHeader className="pb-2">
@@ -418,43 +511,43 @@ function ModuleSection({
           <CardTitle className="text-base flex items-center gap-2">
             {icon}
             {title}
+            <span className="text-xs font-normal text-muted-foreground">
+              ({items.length} registro{items.length === 1 ? '' : 's'})
+            </span>
           </CardTitle>
-          <span className="text-xs text-muted-foreground">{items.length} registro(s)</span>
+          {onCreate && (
+            <Button variant="outline" size="sm" className="gap-2" onClick={onCreate}>
+              {createIcon}
+              {createLabel || 'Cadastrar'}
+            </Button>
+          )}
         </div>
       </CardHeader>
-      <CardContent>
-        <ul className="divide-y" role="list">
-          {items.map((item) => (
-            <li key={item.id} className="flex flex-col sm:flex-row sm:items-center gap-2 py-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium truncate">{item.label}</p>
-                {item.subtitle && (
-                  <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
-                )}
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2 shrink-0"
-                onClick={() => onSelect({ key: moduleKey, targetId: item.id, label: item.label })}
-              >
-                <FileText className="w-4 h-4" />
-                Anexar documentos
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </CardContent>
+      {open && (
+        <CardContent>
+          <ul className="divide-y" role="list">
+            {items.map((item) => (
+              <li key={item.id} className="flex flex-col sm:flex-row sm:items-center gap-2 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">{item.label}</p>
+                  {item.subtitle && (
+                    <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 shrink-0"
+                  onClick={() => onSelect({ key: moduleKey, targetId: item.id, label: item.label })}
+                >
+                  <FileText className="w-4 h-4" />
+                  Anexar documentos
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      )}
     </Card>
   )
 }
-
-// Requisitos e status por cadastro vivem no AdminDocumentUploadForm (passo do upload),
-// que já carrega as categorias/definições e o documento existente por alvo.
-export { getDocumentCategories, getDocumentDefinitions }
-export type { DocumentCategory, DocumentDefinition }
-export { ChevronLeft, Badge, navigate as _unusedNavigate, navigateRef }
-const navigateRef = () => {}
-
-// Placeholder para manter imports usados (removido na limpeza)
-function navigate() {}
