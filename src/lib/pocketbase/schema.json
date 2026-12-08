@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T20:21:42.116Z",
+  "generatedAt": "2026-12-08T20:23:22.986Z",
   "collections": [
     {
       "name": "users",
@@ -431,6 +431,20 @@
           "required": false,
           "system": false,
           "collectionRef": "forest_areas"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created_by_role",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Admin", "Colaborador", "Fornecedor"]
         }
       ],
       "indexes": ["CREATE INDEX `idx_employees_forest` ON `employees` (forest_area)"]
@@ -497,6 +511,20 @@
           "required": false,
           "system": false,
           "collectionRef": "forest_areas"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created_by_role",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Admin", "Colaborador", "Fornecedor"]
         }
       ],
       "indexes": [
@@ -566,6 +594,20 @@
           "required": false,
           "system": false,
           "collectionRef": "forest_areas"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created_by_role",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Admin", "Colaborador", "Fornecedor"]
         }
       ],
       "indexes": [
