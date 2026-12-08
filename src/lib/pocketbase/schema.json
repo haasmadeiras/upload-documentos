@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T00:17:30.143Z",
+  "generatedAt": "2026-12-08T20:21:42.116Z",
   "collections": [
     {
       "name": "users",
@@ -114,8 +114,8 @@
       "apiRules": {
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != '' && user = @request.auth.id",
+        "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
+        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "delete": "@request.auth.id != '' && user = @request.auth.id"
       },
       "fields": [
@@ -380,7 +380,7 @@
       "apiRules": {
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
-        "create": "@request.auth.isAdmin = true || user = @request.auth.id",
+        "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
         "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id",
         "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id"
       },
@@ -441,7 +441,7 @@
       "apiRules": {
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
-        "create": "@request.auth.id != ''",
+        "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
         "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id",
         "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id"
       },
@@ -510,7 +510,7 @@
       "apiRules": {
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
-        "create": "@request.auth.id != ''",
+        "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
         "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id",
         "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id"
       },
@@ -579,9 +579,9 @@
       "apiRules": {
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
-        "create": "@request.auth.isAdmin = true",
-        "update": "@request.auth.isAdmin = true",
-        "delete": "@request.auth.isAdmin = true"
+        "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador'",
+        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador'",
+        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador'"
       },
       "fields": [
         {

@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { formatCPF, isValidCPF, formatCNPJ, isValidCNPJ } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
 import { createEmployee, type Employee } from '@/services/employees'
 import { createVehicle, type Vehicle } from '@/services/vehicles'
 import { createContract, type Contract } from '@/services/contracts'
@@ -61,6 +62,7 @@ export function EntityCreateDialogs({
   forestAreas,
   onCreated,
 }: EntityCreateDialogsProps) {
+  const { user } = useAuth()
   const [saving, setSaving] = useState(false)
 
   const close = () => onOpenChange(false)
@@ -79,6 +81,12 @@ export function EntityCreateDialogs({
     }
   }
 
+  /** Rastreabilidade: quem fez o cadastro (equipe ou o próprio fornecedor). */
+  const provenance = {
+    created_by: user?.id,
+    created_by_role: (user?.role as 'Admin' | 'Colaborador' | 'Fornecedor') || 'Fornecedor',
+  }
+
   return (
     <>
       <EmployeeCreateDialog
@@ -89,7 +97,7 @@ export function EntityCreateDialogs({
         saving={saving}
         onSave={(data) =>
           wrapSave(
-            () => createEmployee(data as Partial<Employee>),
+            () => createEmployee({ ...provenance, ...data } as Partial<Employee>),
             'Funcionário cadastrado com sucesso!',
           )
         }
@@ -101,7 +109,10 @@ export function EntityCreateDialogs({
         forestAreas={forestAreas}
         saving={saving}
         onSave={(data) =>
-          wrapSave(() => createVehicle(data as Partial<Vehicle>), 'Veículo cadastrado com sucesso!')
+          wrapSave(
+            () => createVehicle({ ...provenance, ...data } as Partial<Vehicle>),
+            'Veículo cadastrado com sucesso!',
+          )
         }
       />
       <ContractCreateDialog
@@ -111,7 +122,7 @@ export function EntityCreateDialogs({
         saving={saving}
         onSave={(data) =>
           wrapSave(
-            () => createContract(data as Partial<Contract>),
+            () => createContract({ ...provenance, ...data } as Partial<Contract>),
             'Contratado cadastrado com sucesso!',
           )
         }
