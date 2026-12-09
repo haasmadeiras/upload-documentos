@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Loader2, FileArchive } from 'lucide-react'
 import {
@@ -25,6 +26,8 @@ import {
   ExportCancelledError,
   type ExportProgress,
 } from '@/lib/exportDocuments'
+import { getDocumentCategories, type DocumentCategory } from '@/services/document_categories'
+import { getDocuments } from '@/services/documents'
 
 interface ExportDocumentsDialogProps {
   open: boolean
@@ -59,6 +62,11 @@ function sanitizeZipName(name: string): string {
   return name.replace(/[/\\:*?"<>|]/g, '').trim() || 'fornecedores'
 }
 
+/** Categoria (módulo) de origem do documento — mesmo critério da página, via definition.category. */
+function getDocCategoryId(doc: any): string {
+  return doc.expand?.definition?.category || ''
+}
+
 export function ExportDocumentsDialog({
   open,
   onOpenChange,
@@ -67,14 +75,80 @@ export function ExportDocumentsDialog({
   const [selectedSupplier, setSelectedSupplier] = useState<string>('all')
   const [isExporting, setIsExporting] = useState(false)
   const [progress, setProgress] = useState<ExportProgress | null>(null)
+  const [categories, setCategories] = useState<DocumentCategory[]>([])
+  const [selectedModules, setSelectedModules] = useState<string[]>([])
+  const [allDocuments, setAllDocuments] = useState<any[]>([])
+  const [loadingDocs, setLoadingDocs] = useState(false)
   const [cancelled, setCancelled] = useState(false)
   const [cancelRequested, setCancelRequested] = useState(false)
   const cancelRequestedRef = useRef(false)
 
-  const groups = groupBySupplier(documents)
+  // Carrega categorias (módulos) e TODOS os documentos quando o dialog abre,
+  // para permitir exportar de vários módulos sem sair da aba atual.
+  // Todos os módulos marcados por padrão (= comportamento de hoje).
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setLoadingDocs(true)
+    ;(async () => {
+      try {
+        const [cats, allDocs] = await Promise.all([
+          getDocumentCategories(),
+          getDocuments('', 'user,forest_area,definition,supplier'),
+        ])
+        if (!active) return
+        setCategories(cats)
+        setSelectedModules(cats.map((c) => c.id))
+        setAllDocuments(allDocs)
+      } catch (err) {
+        console.error('Erro ao carregar módulos/documentos para exportação:', err)
+        toast.error('Erro ao carregar módulos de documentos. Usando os da aba atual.')
+        if (active) {
+          // Sem a lista completa, cai para os documentos da aba atual.
+          setCategories([])
+          setSelectedModules([])
+          setAllDocuments(documents)
+        }
+      } finally {
+        if (active) setLoadingDocs(false)
+      }
+    })()
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const groups = groupBySupplier(allDocuments)
   const selectedGroup =
     selectedSupplier === 'all' ? null : groups.find((g) => g.id === selectedSupplier)
-  const docsToExport = selectedGroup ? selectedGroup.docs : groups.flatMap((g) => g.docs)
+
+  const knownCategoryIds = new Set(categories.map((c) => c.id))
+  const filterByModule = (docs: any[]) => {
+    if (categories.length === 0) return docs
+    return docs.filter((d) => {
+      const cat = getDocCategoryId(d)
+      // Documento sem categoria (ou de categoria desconhecida) não é filtrável: entra sempre.
+      return !cat || !knownCategoryIds.has(cat) || selectedModules.includes(cat)
+    })
+  }
+
+  const baseDocs = selectedGroup ? selectedGroup.docs : groups.flatMap((g) => g.docs)
+  const docsToExport = filterByModule(baseDocs)
+  const modulesActive = categories.length > 0 && selectedModules.length > 0
+
+  /** Qtde de documentos disponíveis por módulo (ajuda o usuário a decidir o que exportar). */
+  const moduleCounts = new Map<string, number>()
+  for (const doc of baseDocs) {
+    const cat = getDocCategoryId(doc)
+    if (cat && knownCategoryIds.has(cat)) {
+      moduleCounts.set(cat, (moduleCounts.get(cat) || 0) + 1)
+    }
+  }
+
+  const toggleModule = (id: string, checked: boolean) => {
+    setSelectedModules((prev) => (checked ? [...prev, id] : prev.filter((m) => m !== id)))
+  }
 
   const reset = () => {
     setProgress(null)
@@ -85,8 +159,13 @@ export function ExportDocumentsDialog({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (isExporting) return
-    if (!nextOpen) reset()
-    setSelectedSupplier('all')
+    if (!nextOpen) {
+      setProgress(null)
+      setCancelled(false)
+      setCancelRequested(false)
+      cancelRequestedRef.current = false
+      setSelectedSupplier('all')
+    }
     onOpenChange(nextOpen)
   }
 
@@ -138,7 +217,13 @@ export function ExportDocumentsDialog({
     }
   }
 
-  const canConfirm = !isExporting && docsToExport.length > 0
+  // Sem categorias carregadas (fallback), o filtro de módulos não se aplica e a
+  // exportação permanece habilitada; com categorias, exige ao menos um módulo.
+  const canConfirm =
+    !isExporting &&
+    !loadingDocs &&
+    docsToExport.length > 0 &&
+    (categories.length === 0 || selectedModules.length > 0)
   const percent = progress?.percent ?? 0
 
   return (
@@ -170,18 +255,65 @@ export function ExportDocumentsDialog({
                 <SelectItem value="all">Todos os fornecedores ({groups.length})</SelectItem>
                 {groups.map((g) => (
                   <SelectItem key={g.id} value={g.id}>
-                    {g.name} ({g.docs.length})
+                    {g.name} ({filterByModule(g.docs).length})
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
 
+          <div className="space-y-2">
+            <Label>Módulos de documentos</Label>
+            {categories.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum módulo disponível — todos os documentos serão incluídos.
+              </p>
+            ) : (
+              <fieldset className="grid grid-cols-2 gap-2 rounded-md border p-3">
+                <legend className="px-1 text-xs text-muted-foreground">
+                  {selectedModules.length} de {categories.length} selecionado(s)
+                </legend>
+                {categories.map((c) => {
+                  const checked = selectedModules.includes(c.id)
+                  const count = moduleCounts.get(c.id) || 0
+                  return (
+                    <div key={c.id} className="flex items-center gap-2">
+                      <Checkbox
+                        id={`export-module-${c.id}`}
+                        checked={checked}
+                        onCheckedChange={(v) => toggleModule(c.id, !!v)}
+                        disabled={isExporting}
+                      />
+                      <Label
+                        htmlFor={`export-module-${c.id}`}
+                        className="text-sm font-normal cursor-pointer"
+                      >
+                        {c.name} ({count})
+                      </Label>
+                    </div>
+                  )
+                })}
+              </fieldset>
+            )}
+          </div>
+
+          {loadingDocs && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Carregando documentos de todos os módulos...
+            </p>
+          )}
+
           <p className="text-sm text-muted-foreground">
-            {docsToExport.length} documento(s) com arquivo anexado serão incluídos no ZIP.
+            {modulesActive
+              ? `${docsToExport.length} documento(s) dos módulos selecionados serão incluídos no ZIP.`
+              : `${docsToExport.length} documento(s) com arquivo anexado serão incluídos no ZIP.`}
             {!selectedGroup && selectedSupplier === 'all' && (
               <> Será criada uma pasta por fornecedor.</>
             )}
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {`${docsToExport.length} documentos selecionados para exportação`}
           </p>
 
           {cancelled && <p className="text-sm text-muted-foreground">Exportação cancelada.</p>}
