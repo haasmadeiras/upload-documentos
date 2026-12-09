@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'react-router-dom'
+import { FileArchive } from 'lucide-react'
+import { ExportDocumentsDialog } from '@/components/admin/ExportDocumentsDialog'
 import {
   getDocuments,
   deleteDocument,
@@ -252,6 +254,7 @@ export default function AdminCategoryDocuments() {
   const [rejectionReason, setRejectionReason] = useState('')
   const [expirationDate, setExpirationDate] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [manualData, setManualData] = useState({
     cnpj: '',
     razao_social: '',
@@ -427,6 +430,13 @@ export default function AdminCategoryDocuments() {
         <div>
           <h1 className="text-3xl font-bold">Gestão de Documentos</h1>
           <p className="text-muted-foreground">Análise, aprovação e controle de requisitos</p>
+        </div>
+
+        <div className="flex gap-2">
+          <Button onClick={() => setExportOpen(true)}>
+            <FileArchive className="w-4 h-4 mr-2" aria-hidden="true" />
+            Exportar Documentos
+          </Button>
         </div>
 
         <div className="flex gap-4 items-center bg-muted/50 p-3 rounded-lg border">
@@ -611,6 +621,14 @@ export default function AdminCategoryDocuments() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Export Documents Dialog */}
+      <ExportDocumentsDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        documents={documents}
+        suppliers={suppliers}
+      />
 
       {/* Review Dialog */}
       <Dialog open={!!selectedDoc} onOpenChange={(open) => !open && setSelectedDoc(null)}>
