@@ -113,6 +113,9 @@ onRecordAfterCreateSuccess((e) => {
       $app.logger().warn('Failed to load definition', 'docId', docId, 'error', err.message)
     }
 
+    // Definição "OUTROS": documento livre — nome e vencimento definidos pelo usuário.
+    var isOutros = (defName || '').toUpperCase() === 'OUTROS'
+
     var extractionMethod = e.record.getString('extraction_method')
     var extractedText = e.record.getString('extracted_text')
 
@@ -159,6 +162,9 @@ onRecordAfterCreateSuccess((e) => {
       defName +
       '\n\nInstruções Específicas de Validação:\n' +
       (defInstructions || 'Nenhuma instrução adicional.') +
+      (isOutros
+        ? '\n\nATENÇÃO: Este é um documento do tipo LIVRE (OUTROS), escolhido pelo próprio usuário, que também define manualmente seu vencimento. NÃO avalie data de validade: ignore totalmente as regras de vencimento (nunca use is_expired nem o status Vencido). Valide apenas se o arquivo é legível e coerente como documento; em caso de dúvida use o status Aguardando Aprovação.'
+        : '') +
       '\n\n' +
       contextText +
       '\n\nData Atual do Sistema: ' +
@@ -215,6 +221,15 @@ onRecordAfterCreateSuccess((e) => {
 
     var result = aiRes.result
 
+    // OUTROS: o usuário define o vencimento — a IA nunca marca Vencido.
+    if (isOutros) {
+      result.is_expired = false
+      if (result.status === 'Vencido') {
+        result.status = 'Aguardando Aprovação'
+        result.rejection_reason = 'Análise Manual Necessária'
+      }
+    }
+
     var validationErrors = validateExtractedData(result, ctx)
     if (validationErrors.length > 0 && result.status === 'Approved') {
       result.status = 'Rejected'
@@ -259,7 +274,11 @@ onRecordAfterCreateSuccess((e) => {
       docRecord.set('rejection_reason', 'Análise Manual Necessária')
     }
 
-    if (result.extracted_expiration_date && result.extracted_expiration_date.includes('-')) {
+    if (
+      !isOutros &&
+      result.extracted_expiration_date &&
+      result.extracted_expiration_date.includes('-')
+    ) {
       try {
         var expDate = Date.parse(result.extracted_expiration_date)
         if (!isNaN(expDate)) {

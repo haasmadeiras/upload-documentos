@@ -102,7 +102,9 @@ export function getSupplierName(doc: any): string {
 }
 
 export function getDocFileName(doc: any): string {
-  return doc.expand?.definition?.name || doc.title || 'Documento'
+  // title tem precedência: é onde persiste o nome personalizado do documento
+  // "OUTROS" definido pelo usuário (mesma precedência das listagens).
+  return doc.title || doc.expand?.definition?.name || 'Documento'
 }
 
 function getDocExt(doc: any): string {

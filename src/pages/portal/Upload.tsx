@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Progress } from '@/components/ui/progress'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
@@ -49,6 +51,11 @@ export default function PortalUpload() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const validatingRef = useRef(false)
   const resultShownRef = useRef<string | null>(null)
+
+  // Definição "OUTROS": permite nome personalizado e vencimento livre.
+  const isOutros = ((definition?.name as string) || '').trim().toUpperCase() === 'OUTROS'
+  const [customName, setCustomName] = useState('')
+  const [customExpiration, setCustomExpiration] = useState('')
 
   useEffect(() => {
     validatingRef.current = validating
@@ -102,6 +109,12 @@ export default function PortalUpload() {
 
       if (docs.length > 0) {
         setExistingDoc(docs[0])
+        // Reenvio de OUTROS: pré-preenche o nome personalizado já salvo.
+        // (isOutros do escopo estaria defasado aqui — usa o def recém-carregado.)
+        const defIsOutros = ((def.name as string) || '').trim().toUpperCase() === 'OUTROS'
+        setCustomName(
+          defIsOutros && docs[0].title && docs[0].title !== def.name ? docs[0].title : '',
+        )
 
         if (docs[0].status === 'Pending') {
           if (resultShownRef.current !== docs[0].id) setValidating(true)
@@ -137,6 +150,8 @@ export default function PortalUpload() {
   }
 
   useEffect(() => {
+    setCustomName('')
+    setCustomExpiration('')
     loadData()
   }, [user, id])
 
@@ -154,7 +169,8 @@ export default function PortalUpload() {
       const extraction = await extractDocumentText(file)
 
       const formData = new FormData()
-      formData.append('title', definition.name)
+      // OUTROS: usa o nome personalizado quando informado; senão mantém "OUTROS".
+      formData.append('title', isOutros && customName.trim() ? customName.trim() : definition.name)
       formData.append('file', file)
       formData.append('user', user.id)
       formData.append('definition', definition.id)
@@ -163,6 +179,10 @@ export default function PortalUpload() {
       formData.append('extracted_text', extraction.text)
       if (user.supplier) {
         formData.append('supplier', user.supplier)
+      }
+      // OUTROS: vencimento definido livremente pelo usuário.
+      if (isOutros && customExpiration) {
+        formData.append('expiration_date', `${customExpiration} 12:00:00.000Z`)
       }
 
       let savedId: string
@@ -451,6 +471,37 @@ export default function PortalUpload() {
               <div className="p-3 bg-muted rounded-md text-sm">
                 <span className="font-medium text-foreground">Instruções de validação: </span>
                 {definition.ai_validation_instructions}
+              </div>
+            )}
+
+            {isOutros && (
+              <div className="grid gap-4 sm:grid-cols-2 rounded-md border p-4">
+                <div className="space-y-2">
+                  <Label htmlFor="custom-name">Nome do documento (opcional)</Label>
+                  <Input
+                    id="custom-name"
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    placeholder="Deixe vazio para manter OUTROS"
+                    maxLength={120}
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Substitui o nome &quot;OUTROS&quot; nas listagens e no ZIP exportado.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="custom-expiration">Vencimento (opcional)</Label>
+                  <Input
+                    id="custom-expiration"
+                    type="date"
+                    value={customExpiration}
+                    onChange={(e) => setCustomExpiration(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Você define livremente a data de validade deste documento.
+                  </p>
+                </div>
               </div>
             )}
 

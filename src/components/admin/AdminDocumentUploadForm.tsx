@@ -14,6 +14,8 @@ import {
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Progress } from '@/components/ui/progress'
 import {
@@ -75,6 +77,11 @@ export function AdminDocumentUploadForm({
   const validatingRef = useRef(false)
   const resultShownRef = useRef<string | null>(null)
 
+  // Definição "OUTROS": permite nome personalizado e vencimento livre.
+  const isOutros = ((definition?.name as string) || '').trim().toUpperCase() === 'OUTROS'
+  const [customName, setCustomName] = useState('')
+  const [customExpiration, setCustomExpiration] = useState('')
+
   useEffect(() => {
     validatingRef.current = validating
   }, [validating])
@@ -127,6 +134,12 @@ export function AdminDocumentUploadForm({
 
       if (docs.length > 0) {
         setExistingDoc(docs[0])
+        // Reenvio de OUTROS: pré-preenche o nome personalizado já salvo.
+        // (isOutros do escopo estaria defasado aqui — usa a definition atual.)
+        const defIsOutros = ((definition?.name as string) || '').trim().toUpperCase() === 'OUTROS'
+        setCustomName(
+          defIsOutros && docs[0].title && docs[0].title !== definition.name ? docs[0].title : '',
+        )
 
         if (docs[0].status === 'Pending') {
           if (resultShownRef.current !== docs[0].id) setValidating(true)
@@ -168,7 +181,10 @@ export function AdminDocumentUploadForm({
     resultShownRef.current = null
     setFile(null)
     setIsReuploading(false)
+    setCustomName('')
+    setCustomExpiration('')
     loadData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, definition?.id])
 
   useRealtime('documents', () => {
@@ -185,7 +201,8 @@ export function AdminDocumentUploadForm({
       const extraction = await extractDocumentText(file)
 
       const formData = new FormData()
-      formData.append('title', definition.name)
+      // OUTROS: usa o nome personalizado quando informado; senão mantém "OUTROS".
+      formData.append('title', isOutros && customName.trim() ? customName.trim() : definition.name)
       formData.append('file', file)
       formData.append('user', user.id)
       formData.append('definition', definition.id)
@@ -197,6 +214,10 @@ export function AdminDocumentUploadForm({
       // Origem do upload: documento importado por usuário Admin/Colaborador.
       formData.append('upload_origin', 'Admin')
       formData.append('upload_by', user.id)
+      // OUTROS: vencimento definido livremente pelo usuário.
+      if (isOutros && customExpiration) {
+        formData.append('expiration_date', `${customExpiration} 12:00:00.000Z`)
+      }
 
       let savedId: string
       if (existingDoc) {
@@ -469,6 +490,37 @@ export function AdminDocumentUploadForm({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
+            {isOutros && (
+              <div className="grid gap-4 sm:grid-cols-2 rounded-md border p-4">
+                <div className="space-y-2">
+                  <Label htmlFor="custom-name">Nome do documento (opcional)</Label>
+                  <Input
+                    id="custom-name"
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    placeholder="Deixe vazio para manter OUTROS"
+                    maxLength={120}
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Substitui o nome &quot;OUTROS&quot; nas listagens e no ZIP exportado.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="custom-expiration">Vencimento (opcional)</Label>
+                  <Input
+                    id="custom-expiration"
+                    type="date"
+                    value={customExpiration}
+                    onChange={(e) => setCustomExpiration(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Você define livremente a data de validade deste documento.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {definition.ai_validation_instructions && (
               <div className="p-3 bg-muted rounded-md text-sm">
                 <span className="font-medium text-foreground">Instruções de validação: </span>
