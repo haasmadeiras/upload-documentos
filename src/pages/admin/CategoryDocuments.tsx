@@ -623,12 +623,7 @@ export default function AdminCategoryDocuments() {
       </Dialog>
 
       {/* Export Documents Dialog */}
-      <ExportDocumentsDialog
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-        documents={documents}
-        suppliers={suppliers}
-      />
+      <ExportDocumentsDialog open={exportOpen} onOpenChange={setExportOpen} documents={documents} />
 
       {/* Review Dialog */}
       <Dialog open={!!selectedDoc} onOpenChange={(open) => !open && setSelectedDoc(null)}>

@@ -30,7 +30,6 @@ interface ExportDocumentsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   documents: any[]
-  suppliers: any[]
 }
 
 interface SupplierGroup {
@@ -43,7 +42,9 @@ function groupBySupplier(documents: any[]): SupplierGroup[] {
   const groups = new Map<string, SupplierGroup>()
   for (const doc of documents) {
     const name = getSupplierName(doc)
-    const key = doc.expand?.supplier?.id || doc.expand?.user?.id || doc.user || doc.supplier || name
+    // O "fornecedor" do documento é o usuário dono do upload (mesmo critério
+    // do filtro "Filtrar por Fornecedor" da página, que compara com doc.user).
+    const key = doc.user || doc.supplier || name
     const group = groups.get(key)
     if (group) {
       group.docs.push(doc)
@@ -62,7 +63,6 @@ export function ExportDocumentsDialog({
   open,
   onOpenChange,
   documents,
-  suppliers,
 }: ExportDocumentsDialogProps) {
   const [selectedSupplier, setSelectedSupplier] = useState<string>('all')
   const [isExporting, setIsExporting] = useState(false)
