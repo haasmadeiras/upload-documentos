@@ -25,10 +25,9 @@ import { ModuleRequirements } from '@/components/admin/ModuleRequirements'
 import { Loader2 } from 'lucide-react'
 import { getDocumentDefinitions } from '@/services/document_definitions'
 import type { DocumentDefinition } from '@/services/document_definitions'
-import { AttachedDocsList, useAttachedDocs } from '@/components/admin/AttachedDocsList'
+import { getCorporateGroupUserIds } from '@/services/suppliers'
 
 import type { ForestArea } from '@/services/forest_areas'
-import { getCorporateGroupUserIds } from '@/services/suppliers'
 
 /** Módulos/áreas que um fornecedor pode ter, com o campo de vínculo em `documents`. */
 const MODULES = [
@@ -68,10 +67,16 @@ export default function AdminUploadDocuments() {
   const [selectedSupplier, setSelectedSupplier] = useState<any | null>(null)
   /** Módulo/cadastro selecionado no passo 3 (null = resumo do fornecedor). */
   const [selectedModule, setSelectedModule] = useState<SelectedModule | null>(null)
-  /** Requisito (definição de documento) selecionado no passo 4 (null = lista de requisitos). */
+  /** Requisito (definição de documento) selecionado no passo 4 (null = painel do módulo). */
   const [selectedDefinition, setSelectedDefinition] = useState<DocumentDefinition | null>(null)
   /** Definições de documento carregadas uma vez (com a categoria expandida). */
   const [definitions, setDefinitions] = useState<DocumentDefinition[]>([])
+  /**
+   * Ids de usuário do grupo corporativo do fornecedor aberto (matriz + filiais).
+   * Usado no módulo Empresa (Fornecedor), onde o portal grava o documento apenas
+   * com `user` (sem preencher `supplier`) — o mesmo critério das demais telas.
+   */
+  const [groupUserIds, setGroupUserIds] = useState<string[]>([])
 
   // Perfis permitidos: Admin (ou isAdmin) e Colaborador — igual às demais telas admin.
   const isAdminOrColab =
@@ -110,6 +115,28 @@ export default function AdminUploadDocuments() {
     loadSuppliers()
   })
 
+  // Carrega os ids de usuário do grupo corporativo quando um fornecedor é aberto,
+  // para o painel do módulo Empresa buscar os documentos por `user`.
+  useEffect(() => {
+    let cancelled = false
+    if (!selectedSupplier) {
+      setGroupUserIds([])
+      return
+    }
+    ;(async () => {
+      try {
+        const ids = await getCorporateGroupUserIds(selectedSupplier.id)
+        if (!cancelled) setGroupUserIds(ids.length > 0 ? ids : [selectedSupplier.id])
+      } catch (err) {
+        console.error('Erro ao buscar grupo corporativo:', err)
+        if (!cancelled) setGroupUserIds([selectedSupplier.id])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [selectedSupplier?.id])
+
   const filteredSuppliers = suppliers.filter((s) => {
     if (!search.trim()) return true
     const q = search.toLowerCase()
@@ -143,7 +170,7 @@ export default function AdminUploadDocuments() {
     )
   }
 
-  // Passo 3: requisitos do módulo/cadastro selecionado.
+  // Passo 3: painel único do módulo/cadastro (requisitos + já anexados).
   if (selectedSupplier && selectedModule) {
     const categoryNames = MODULE_CATEGORY_NAMES[selectedModule.key] || []
     const moduleDefinitions = definitions.filter((d) => {
@@ -160,6 +187,7 @@ export default function AdminUploadDocuments() {
         targetId={selectedModule.targetId}
         label={`${selectedModule.label} — ${selectedSupplier.legal_name || selectedSupplier.name}`}
         definitions={moduleDefinitions}
+        supplierUserIds={groupUserIds}
         onBack={() => setSelectedModule(null)}
         onAnexar={(def) => setSelectedDefinition(def)}
       />
@@ -273,7 +301,8 @@ export default function AdminUploadDocuments() {
   /**
    * Passo 2: módulos/áreas do fornecedor. Mostra os cadastros dele (colaboradores,
    * veículos, contratos, áreas florestais). Cada módulo com cadastro próprio tem
-   * botão "Cadastrar" (EntityCreateDialogs) e "Anexar documentos" por registro.
+   * botão "Cadastrar" (EntityCreateDialogs) e "Anexar" por registro, que abre o
+   * painel do módulo (ModuleRequirements) com requisitos + documentos já anexados.
    */
   function SupplierModulesView({
     supplier,
@@ -339,9 +368,6 @@ export default function AdminUploadDocuments() {
     useRealtime('vehicles', () => void loadEntities())
     useRealtime('contracts', () => void loadEntities())
     useRealtime('forest_areas', () => void loadEntities())
-    // Novos documentos (upload/aprovação) atualizam as listas de anexados.
-    const [docTick, setDocTick] = useState(0)
-    useRealtime('documents', () => setDocTick((t) => t + 1))
 
     const supplierUserId = (employees[0]?.user as string) || supplier.id
 
@@ -394,8 +420,6 @@ export default function AdminUploadDocuments() {
               moduleKey="supplier"
               title="Empresa (Fornecedor)"
               icon={<Building2 className="w-4 h-4 text-primary shrink-0" />}
-              docField="supplier"
-              refreshKey={docTick}
               items={[
                 {
                   id: supplier.id,
@@ -409,8 +433,6 @@ export default function AdminUploadDocuments() {
               moduleKey="employee"
               title="Colaboradores"
               icon={<Users className="w-4 h-4 text-primary shrink-0" />}
-              docField="employee"
-              refreshKey={docTick}
               items={employees.map((e) => ({
                 id: e.id,
                 label: e.name,
@@ -426,8 +448,6 @@ export default function AdminUploadDocuments() {
               moduleKey="vehicle"
               title="Veículos"
               icon={<Car className="w-4 h-4 text-primary shrink-0" />}
-              docField="vehicle"
-              refreshKey={docTick}
               items={vehicles.map((v) => ({
                 id: v.id,
                 label: v.plate + (v.model ? ` — ${v.model}` : ''),
@@ -443,8 +463,6 @@ export default function AdminUploadDocuments() {
               moduleKey="contract"
               title="Contratados"
               icon={<FileSignature className="w-4 h-4 text-primary shrink-0" />}
-              docField="contract"
-              refreshKey={docTick}
               items={contracts.map((c) => ({
                 id: c.id,
                 label: c.contract_number || c.title || c.id,
@@ -460,8 +478,6 @@ export default function AdminUploadDocuments() {
               moduleKey="forest"
               title="Áreas Florestais"
               icon={<TreePine className="w-4 h-4 text-primary shrink-0" />}
-              docField="forest_area"
-              refreshKey={docTick}
               items={forests.map((f) => ({
                 id: f.id,
                 label: f.name + (f.registration_number ? ` (${f.registration_number})` : ''),
@@ -479,8 +495,8 @@ export default function AdminUploadDocuments() {
 
 /**
  * Passo 2 (lista de um módulo): mostra os cadastros do fornecedor naquele módulo,
- * com botão "Cadastrar" (quando o módulo tem cadastro próprio) e "Anexar documentos"
- * por registro, que leva à lista de requisitos daquele cadastro.
+ * com botão "Cadastrar" (quando o módulo tem cadastro próprio) e "Anexar" por
+ * registro, que abre o painel de requisitos + documentos já anexados daquele cadastro.
  */
 function ModuleSection({
   moduleKey,
@@ -492,8 +508,6 @@ function ModuleSection({
   onCreate,
   createLabel,
   createIcon,
-  docField,
-  refreshKey,
 }: {
   moduleKey: ModuleKey
   title: string
@@ -504,15 +518,8 @@ function ModuleSection({
   onCreate?: () => void
   createLabel?: string
   createIcon?: React.ReactNode
-  /** Campo de vínculo no `documents` (supplier/employee/vehicle/contract/forest_area). */
-  docField?: string
-  /** Muda para recarregar os documentos anexados (realtime/remoção). */
-  refreshKey?: number
 }) {
   const [open, setOpen] = useState(true)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const hook = useAttachedDocs(docField || 'supplier', expandedId || '__none__', refreshKey || 0)
-  const { docs: attachedDocs, loading: docsLoading, reload: reloadDocs } = hook
 
   if (items.length === 0 && !onCreate) {
     return (
@@ -550,59 +557,31 @@ function ModuleSection({
       {open && (
         <CardContent>
           <ul className="divide-y" role="list">
-            {items.map((item) => {
-              const isExpanded = expandedId === item.id
-              return (
-                <li key={item.id} className="py-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate">{item.label}</p>
-                      {item.subtitle && (
-                        <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="gap-2"
-                        aria-expanded={isExpanded}
-                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                      >
-                        <FileText className="w-4 h-4" />
-                        {isExpanded ? 'Ocultar anexados' : 'Documentos anexados'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="gap-2"
-                        onClick={() =>
-                          onSelect({ key: moduleKey, targetId: item.id, label: item.label })
-                        }
-                      >
-                        <FileText className="w-4 h-4" />
-                        Anexar
-                      </Button>
-                    </div>
+            {items.map((item) => (
+              <li key={item.id} className="py-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium truncate">{item.label}</p>
+                    {item.subtitle && (
+                      <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
+                    )}
                   </div>
-                  {isExpanded && docField && (
-                    <div className="mt-2 pl-2 border-l-2">
-                      {docsLoading && expandedId === item.id ? (
-                        <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Carregando documentos...
-                        </div>
-                      ) : expandedId === item.id ? (
-                        <AttachedDocsList
-                          docs={expandedId === item.id ? attachedDocs : []}
-                          onDeleted={reloadDocs}
-                        />
-                      ) : null}
-                    </div>
-                  )}
-                </li>
-              )
-            })}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-2"
+                      onClick={() =>
+                        onSelect({ key: moduleKey, targetId: item.id, label: item.label })
+                      }
+                    >
+                      <FileText className="w-4 h-4" />
+                      Anexar
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            ))}
           </ul>
         </CardContent>
       )}
