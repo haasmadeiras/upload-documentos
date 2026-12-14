@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import type { DocumentDefinition } from '@/services/document_definitions'
 import { useRealtime } from '@/hooks/use-realtime'
+import { AttachedDocsList } from '@/components/admin/AttachedDocsList'
 
 /** Campos de vínculo no `documents` por tipo de módulo. */
 const TARGET_FIELD: Record<string, string> = {
@@ -56,6 +57,7 @@ export function ModuleRequirements({
   onAnexar,
 }: ModuleRequirementsProps) {
   const [statuses, setStatuses] = useState<Record<string, ExistingDoc>>({})
+  const [docsByDefinition, setDocsByDefinition] = useState<Record<string, any[]>>({})
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
 
@@ -83,12 +85,18 @@ export function ModuleRequirements({
         })
         if (cancelled) return
         const map: Record<string, ExistingDoc> = {}
+        const byDef: Record<string, any[]> = {}
         for (const doc of docs) {
           const defId = (doc as { definition?: string }).definition
           if (defId && !map[defId]) map[defId] = doc as unknown as ExistingDoc
+          if (defId) {
+            if (!byDef[defId]) byDef[defId] = []
+            byDef[defId].push(doc)
+          }
         }
         if (!cancelled) {
           setStatuses(map)
+          setDocsByDefinition(byDef)
           setLoading(false)
         }
       } catch (err) {
@@ -141,33 +149,42 @@ export function ModuleRequirements({
         )}
         {definitions.map((def) => {
           const doc = statuses[def.id]
+          const attached = docsByDefinition[def.id] || []
           return (
-            <div
-              key={def.id}
-              className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border p-4"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{def.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {def.is_mandatory ? 'Obrigatório' : 'Opcional'}
-                  {def.validity_days ? ` • Validade: ${def.validity_days} dias` : ''}
-                  {def.allowed_formats ? ` • Formatos: ${def.allowed_formats}` : ''}
-                </p>
+            <div key={def.id} className="rounded-lg border p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{def.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {def.is_mandatory ? 'Obrigatório' : 'Opcional'}
+                    {def.validity_days ? ` • Validade: ${def.validity_days} dias` : ''}
+                    {def.allowed_formats ? ` • Formatos: ${def.allowed_formats}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {doc && (
+                    <Badge variant={statusVariant(doc.status)}>
+                      {doc.status}
+                      {doc.expiration_date
+                        ? ` • ${new Date(doc.expiration_date).toLocaleDateString('pt-BR')}`
+                        : ''}
+                    </Badge>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-2"
+                    onClick={() => onAnexar(def)}
+                  >
+                    <FileText className="w-4 h-4" />
+                    Anexar
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {doc && (
-                  <Badge variant={statusVariant(doc.status)}>
-                    {doc.status}
-                    {doc.expiration_date
-                      ? ` • ${new Date(doc.expiration_date).toLocaleDateString('pt-BR')}`
-                      : ''}
-                  </Badge>
-                )}
-                <Button size="sm" variant="outline" className="gap-2" onClick={() => onAnexar(def)}>
-                  <FileText className="w-4 h-4" />
-                  Anexar
-                </Button>
-              </div>
+              {/* Documentos já anexados para este requisito (com validade e ações). */}
+              {attached.length > 0 && (
+                <AttachedDocsList docs={attached} onDeleted={() => setTick((t) => t + 1)} />
+              )}
             </div>
           )
         })}
