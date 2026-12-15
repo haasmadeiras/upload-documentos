@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { History, ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
+import { History, ChevronDown, ChevronRight } from 'lucide-react'
 import { EntityRowActions } from '@/components/admin/EntityRowActions'
 import { AdminDocumentUploadForm } from '@/components/admin/AdminDocumentUploadForm'
 import { EntityCreateDialogs } from '@/components/admin/EntityCreateDialogs'
@@ -615,6 +615,8 @@ function ModuleSection({
   records,
   rowActionKind,
   onRefresh,
+  deletedItems,
+  deletedRecords,
   emptyText,
   onSelect,
   onCreate,
