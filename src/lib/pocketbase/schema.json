@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T17:43:39.001Z",
+  "generatedAt": "2026-12-15T17:48:12.478Z",
   "collections": [
     {
       "name": "users",
@@ -9,7 +9,7 @@
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || id = @request.auth.id",
         "create": "(@request.auth.id != '' && (@request.auth.isAdmin = true || @request.auth.role = 'Admin')) || (@request.body.role = 'Fornecedor' && @request.body.isAdmin = false)",
         "update": "id = @request.auth.id || @request.auth.isAdmin = true || @request.auth.role = 'Admin' || (@request.auth.role = 'Colaborador' && role = 'Fornecedor')",
-        "delete": "id = @request.auth.id || @request.auth.isAdmin = true || @request.auth.role = 'Admin' || (@request.auth.role = 'Colaborador' && role = 'Fornecedor')"
+        "delete": "(@request.auth.isAdmin = true || @request.auth.role = 'Admin') && (isAdmin = false || role != 'Admin' || (id != @request.auth.id && (@collection.users.id ?!= id && @collection.users.isAdmin ?= true || @collection.users.id ?!= id && @collection.users.role ?= 'Admin')))"
       },
       "fields": [
         {

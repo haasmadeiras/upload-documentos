@@ -121,7 +121,8 @@ export default function AdminUsers() {
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [deleteUserId, setDeleteUserId] = useState<string | null>(null)
+  const [deleteUserTarget, setDeleteUserTarget] = useState<User | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [sortField, setSortField] = useState<SortField>('last_login')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [roleFilter, setRoleFilter] = useState<string>('All')
@@ -132,6 +133,8 @@ export default function AdminUsers() {
   const isMaster = user?.isAdmin === true || user?.role === 'Admin'
   const isColaborador = user?.role === 'Colaborador'
   const canManageUsers = isMaster || isColaborador
+  // Apenas Admin pode excluir usuários (Colaborador/Fornecedor não veem o botão).
+  const canDeleteUsers = isMaster
 
   useEffect(() => {
     if (isAuthenticated && !canManageUsers) {
@@ -336,16 +339,25 @@ export default function AdminUsers() {
     }
   }
 
+  const adminCount = users.filter((u) => u.isAdmin || u.role === 'Admin').length
+
   const handleDeleteUser = async () => {
-    if (!deleteUserId) return
+    if (!deleteUserTarget) return
+    setDeleting(true)
     try {
-      await deleteUser(deleteUserId)
+      await deleteUser(deleteUserTarget.id)
       toast.success('Usuário excluído com sucesso.')
+      setUsers((prev) => prev.filter((u) => u.id !== deleteUserTarget.id))
       fetchUsers()
-    } catch (error) {
-      toast.error('Erro ao excluir usuário.')
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.message ||
+          error?.message ||
+          'Não foi possível excluir o usuário. Verifique se você tem permissão e tente novamente.',
+      )
     } finally {
-      setDeleteUserId(null)
+      setDeleting(false)
+      setDeleteUserTarget(null)
     }
   }
 
@@ -424,8 +436,13 @@ export default function AdminUsers() {
 
   if (!canManageUsers) return null
 
+  const isUserAdmin = (u: User) => u.isAdmin === true || u.role === 'Admin'
+  // Regras de exclusão: só Admin vê o botão; nunca na própria linha;
+  // nunca o último Admin restante.
+  const canDeleteUserRow = (u: User) =>
+    canDeleteUsers && u.id !== user?.id && !(isUserAdmin(u) && adminCount <= 1)
   const canEditOrDelete = (u: User) => {
-    if (isMaster) return u.role === 'Colaborador' || u.role === 'Fornecedor'
+    if (isMaster) return u.role === 'Colaborador' || u.role === 'Fornecedor' || u.id === user?.id
     if (isColaborador) return u.role === 'Fornecedor'
     return false
   }
@@ -965,15 +982,18 @@ export default function AdminUsers() {
                         >
                           <Pencil className="w-4 h-4" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setDeleteUserId(u.id)}
-                          className="text-destructive"
-                          title="Excluir"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
+                        {canDeleteUserRow(u) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setDeleteUserTarget(u)}
+                            className="text-destructive"
+                            title="Excluir"
+                            aria-label={`Excluir usuário ${u.name}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
                       </div>
                     )}
                   </TableCell>
@@ -1015,21 +1035,34 @@ export default function AdminUsers() {
         </Table>
       </div>
 
-      <AlertDialog open={!!deleteUserId} onOpenChange={(o) => !o && setDeleteUserId(null)}>
+      <AlertDialog
+        open={!!deleteUserTarget}
+        onOpenChange={(o) => {
+          if (!o) setDeleteUserTarget(null)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir Usuário</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita.
+              Tem certeza que deseja excluir o usuário{' '}
+              <span className="font-medium text-foreground">
+                {deleteUserTarget?.name || deleteUserTarget?.email || 'selecionado'}
+              </span>
+              ? Esta ação é permanente e não pode ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDeleteUser}
+              onClick={(e) => {
+                e.preventDefault()
+                handleDeleteUser()
+              }}
+              disabled={deleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Excluir
+              {deleting ? 'Excluindo...' : 'Excluir'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
