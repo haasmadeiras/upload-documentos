@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
-import { FileWarning, Loader2, ArrowLeft, Trash2 } from 'lucide-react'
+import { FileWarning, Loader2, ArrowLeft, Trash2, Eye } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import pb from '@/lib/pocketbase/client'
 import { toast } from 'sonner'
 import { useRealtime } from '@/hooks/use-realtime'
+import { isExpiringSoon, ExpiryCell, docOwnerName } from '@/lib/docFilters'
+import { getDocuments } from '@/services/documents'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import {
   Table,
@@ -17,23 +19,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
-
-interface ExpiringDoc {
-  id: string
-  title: string
-  status: string
-  created: string
-  expiryDate: Date
-  supplierName: string
-  definitionName: string
-}
 
 export default function AdminExpiringDocuments() {
   const { user, isAuthenticated } = useAuth()
   const navigate = useNavigate()
-  const [documents, setDocuments] = useState<ExpiringDoc[]>([])
+  const [documents, setDocuments] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   const isMaster = user?.isAdmin === true || user?.role === 'Admin' || user?.role === 'Colaborador'
@@ -46,41 +38,20 @@ export default function AdminExpiringDocuments() {
 
   const fetchExpiringDocs = async () => {
     try {
-      const records = await pb.collection('documents').getFullList({
-        expand: 'supplier,definition',
-        filter: "status != 'Rejected'",
-      })
-
-      const now = new Date()
-      const next30Days = new Date()
-      next30Days.setDate(now.getDate() + 30)
-
-      const expiring: ExpiringDoc[] = []
-
-      records.forEach((doc) => {
-        const validityDays = doc.expand?.definition?.validity_days
-        if (validityDays) {
-          const expiryDate = new Date(doc.created)
-          expiryDate.setDate(expiryDate.getDate() + validityDays)
-
-          if (expiryDate >= now && expiryDate <= next30Days) {
-            expiring.push({
-              id: doc.id,
-              title: doc.title || doc.expand?.definition?.name || 'Documento',
-              status: doc.status,
-              created: doc.created,
-              expiryDate,
-              supplierName: doc.expand?.supplier?.name || doc.expand?.supplier?.legal_name || 'N/A',
-              definitionName: doc.expand?.definition?.name || 'N/A',
-            })
-          }
-        }
-      })
-
-      // Sort by expiry date ASC (closest to expire first)
-      expiring.sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime())
-
-      setDocuments(expiring)
+      // Vencem nos próximos 30 dias (de hoje até hoje+30, no fuso do navegador),
+      // usando o expiration_date real gravado no documento. Rejeitados não entram.
+      const records = await getDocuments(
+        "status != 'Rejected' && expiration_date != ''",
+        'supplier,definition,user,employee,vehicle,contract,forest_area',
+      )
+      setDocuments(
+        records
+          .filter((d: any) => isExpiringSoon(d))
+          .sort(
+            (a: any, b: any) =>
+              new Date(a.expiration_date).getTime() - new Date(b.expiration_date).getTime(),
+          ),
+      )
     } catch (error) {
       console.error('Error fetching expiring documents:', error)
     } finally {
@@ -113,25 +84,6 @@ export default function AdminExpiringDocuments() {
   }
 
   if (!isMaster) return null
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'Approved':
-        return (
-          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100/80 border-none">
-            Aprovado
-          </Badge>
-        )
-      case 'Pending':
-        return (
-          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100/80 border-none">
-            Pendente
-          </Badge>
-        )
-      default:
-        return <Badge variant="outline">{status}</Badge>
-    }
-  }
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 animate-fade-in">
@@ -168,7 +120,7 @@ export default function AdminExpiringDocuments() {
                 <TableHead>Data de Criação</TableHead>
                 <TableHead>Data de Validade</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-[80px]">Ações</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -190,24 +142,46 @@ export default function AdminExpiringDocuments() {
               ) : (
                 documents.map((doc) => (
                   <TableRow key={doc.id}>
-                    <TableCell className="font-medium">{doc.title}</TableCell>
-                    <TableCell>{doc.supplierName}</TableCell>
+                    <TableCell className="font-medium">
+                      {doc.title || doc.expand?.definition?.name || 'Documento'}
+                    </TableCell>
+                    <TableCell>{docOwnerName(doc)}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {format(new Date(doc.created), 'dd/MM/yyyy')}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-medium text-orange-600">
-                      {format(doc.expiryDate, 'dd/MM/yyyy')}
+                    <TableCell className="whitespace-nowrap">
+                      <ExpiryCell date={doc.expiration_date} />
                     </TableCell>
-                    <TableCell>{getStatusBadge(doc.status)}</TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => handleDelete(doc.id)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      <StatusBadge status={doc.status} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-2">
+                        {doc.expand?.definition?.category ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              navigate(
+                                `/admin/documents/category/${doc.expand.definition.category}?review=${doc.id}`,
+                              )
+                            }
+                          >
+                            <Eye className="w-4 h-4 mr-2" /> Revisar
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Sem categoria</span>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => handleDelete(doc.id)}
+                          aria-label="Excluir documento"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))

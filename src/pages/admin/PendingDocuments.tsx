@@ -19,6 +19,8 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { toast } from 'sonner'
 import { useRealtime } from '@/hooks/use-realtime'
+import { isPendingDoc, ExpiryCell, docOwnerName } from '@/lib/docFilters'
+import { getDocuments } from '@/services/documents'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import {
   Table,
@@ -77,12 +79,14 @@ export default function AdminPendingDocuments() {
 
   const fetchPendingDocs = async () => {
     try {
-      const records = await pb.collection('documents').getFullList({
-        filter: "status = 'Pending' || status = 'Aguardando Aprovação'",
-        expand: 'supplier,definition,user',
-        sort: '-created',
-      })
-      setDocuments(records)
+      // Pendentes = em análise (Pending) ou aguardando revisão humana, OU vencidos
+      // (expiration_date < hoje), OU sem vencimento atribuído (expiration_date vazio).
+      // Rejeitados válidos e não vencidos NÃO entram na fila.
+      const records = await getDocuments(
+        "status != 'Rejected'",
+        'supplier,definition,user,employee,vehicle,contract,forest_area',
+      )
+      setDocuments(records.filter((d: any) => isPendingDoc(d)))
     } catch (error) {
       console.error('Error fetching pending documents:', error)
     } finally {
@@ -286,7 +290,7 @@ export default function AdminPendingDocuments() {
             <span>Documentos Pendentes</span>
           </CardTitle>
           <CardDescription>
-            Documentos aguardando análise da IA ou aprovação final humana.
+            Em análise, aguardando aprovação, vencidos ou sem vencimento atribuído.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -303,6 +307,7 @@ export default function AdminPendingDocuments() {
                 <TableHead>Documento</TableHead>
                 <TableHead>Fornecedor</TableHead>
                 <TableHead>Data</TableHead>
+                <TableHead>Vencimento</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
@@ -310,7 +315,7 @@ export default function AdminPendingDocuments() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center h-32">
+                  <TableCell colSpan={7} className="text-center h-32">
                     <div className="flex items-center justify-center">
                       <Loader2 className="h-6 w-6 animate-spin text-primary mr-2" />
                       <span>Carregando...</span>
@@ -319,7 +324,7 @@ export default function AdminPendingDocuments() {
                 </TableRow>
               ) : documents.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center h-32 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center h-32 text-muted-foreground">
                     Nenhum documento pendente encontrado.
                   </TableCell>
                 </TableRow>
@@ -339,19 +344,32 @@ export default function AdminPendingDocuments() {
                     <TableCell className="font-medium">
                       {doc.title || doc.expand?.definition?.name || 'Sem nome'}
                     </TableCell>
-                    <TableCell>
-                      {doc.expand?.supplier?.name || doc.expand?.supplier?.legal_name || 'N/A'}
-                    </TableCell>
+                    <TableCell>{docOwnerName(doc)}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {format(new Date(doc.created), 'dd/MM/yyyy HH:mm')}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <ExpiryCell date={doc.expiration_date} />
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={doc.status} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="outline" size="sm" onClick={() => setSelectedDoc(doc)}>
-                        <Eye className="w-4 h-4 mr-2" /> Revisar
-                      </Button>
+                      {doc.expand?.definition?.category ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            navigate(
+                              `/admin/documents/category/${doc.expand.definition.category}?review=${doc.id}`,
+                            )
+                          }
+                        >
+                          <Eye className="w-4 h-4 mr-2" /> Revisar
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Sem categoria</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
@@ -539,9 +557,7 @@ export default function AdminPendingDocuments() {
                       Fornecedor Responsável
                     </span>
                     <span className="text-sm font-bold block leading-tight">
-                      {selectedDoc.expand?.supplier?.legal_name ||
-                        selectedDoc.expand?.supplier?.name ||
-                        'N/A'}
+                      {docOwnerName(selectedDoc)}
                     </span>
                   </div>
 

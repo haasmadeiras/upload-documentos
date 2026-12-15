@@ -15,6 +15,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { format } from 'date-fns'
 import pb from '@/lib/pocketbase/client'
 import { useRealtime } from '@/hooks/use-realtime'
+import { isPendingDoc, isExpiringSoon } from '@/lib/docFilters'
+import { getDocuments } from '@/services/documents'
 
 export default function Dashboard() {
   const [metrics, setMetrics] = useState({
@@ -31,36 +33,24 @@ export default function Dashboard() {
 
   const loadMetrics = useCallback(async () => {
     try {
-      const [suppliersRes, collabRes, pendingDocsRes, forestRes, docsAllRes] = await Promise.all([
+      // Mesmos critérios das telas DOCS PENDENTES e DOCS A VENCER
+      // (src/lib/docFilters), para que contagem e listas batam.
+      const [suppliersRes, collabRes, forestRes, docsAllRes] = await Promise.all([
         pb.collection('suppliers').getList(1, 1),
         pb.collection('users').getList(1, 1, { filter: "role = 'Colaborador'" }),
-        pb.collection('documents').getList(1, 1, { filter: "status = 'Pending'" }),
         pb.collection('forest_areas').getList(1, 1),
-        pb.collection('documents').getFullList({ expand: 'definition' }),
+        getDocuments("status != 'Rejected'", 'definition'),
       ])
 
-      const now = new Date()
-      const next30Days = new Date()
-      next30Days.setDate(now.getDate() + 30)
-
-      let expiringDocsCount = 0
-      docsAllRes.forEach((doc) => {
-        const validityDays = doc.expand?.definition?.validity_days
-        if (validityDays) {
-          const expiryDate = new Date(doc.created)
-          expiryDate.setDate(expiryDate.getDate() + validityDays)
-          if (expiryDate >= now && expiryDate <= next30Days) {
-            expiringDocsCount++
-          }
-        }
-      })
+      const pendingDocs = docsAllRes.filter((d: any) => isPendingDoc(d))
+      const expiringDocs = docsAllRes.filter((d: any) => isExpiringSoon(d))
 
       setMetrics({
         suppliers: suppliersRes.totalItems || 0,
         collaborators: collabRes.totalItems || 0,
-        pendingDocs: pendingDocsRes.totalItems || 0,
+        pendingDocs: pendingDocs.length,
         forestAreas: forestRes.totalItems || 0,
-        expiringDocs: expiringDocsCount,
+        expiringDocs: expiringDocs.length,
       })
     } catch (error) {
       console.error('Error loading metrics', error)
