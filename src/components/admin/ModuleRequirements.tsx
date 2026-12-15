@@ -83,12 +83,16 @@ export function ModuleRequirements({
    * - Demais módulos: tudo vinculado ao cadastro pelo campo específico.
    */
   const scopeFilter = useMemo(() => {
-    const userIds = (supplierUserIds && supplierUserIds.length > 0 ? supplierUserIds : [targetId])
-      .map((id) => `user = "${id}"`)
-      .join(' || ')
     const definitionIds = definitions.map((d) => d.id)
     const defsFilter = definitionIds.map((id) => `definition = "${id}"`).join(' || ')
     if (moduleKey === 'supplier') {
+      const ids = supplierUserIds && supplierUserIds.length > 0 ? supplierUserIds : []
+      // Sem usuários resolvidos para o grupo, não filtra por `user` (o id do
+      // alvo é do cadastro `suppliers`, não de `users`) nem por definição —
+      // senão o painel esconde documentos que a outra tela exibe. Mostra os
+      // anexados no campo específico do módulo.
+      if (ids.length === 0) return `supplier = "${targetId}"`
+      const userIds = ids.map((id) => `user = "${id}"`).join(' || ')
       return definitionIds.length > 0
         ? `(${userIds}) && (${defsFilter} || definition = '')`
         : `(${userIds}) && definition = ''`

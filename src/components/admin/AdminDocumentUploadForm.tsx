@@ -529,7 +529,9 @@ export function AdminDocumentUploadForm({
             )}
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Arquivo do Documento</label>
+              <label className="text-sm font-medium" id="doc-file-label">
+                Arquivo do Documento
+              </label>
               <FileUploader
                 file={file}
                 onFileSelect={setFile}
