@@ -31,6 +31,24 @@ export interface ExportOptions {
   autoDownload?: boolean
   /** Quantidade de downloads simultâneos (padrão: 4). */
   concurrency?: number
+  /**
+   * Nome de pasta/fornecedor por doc.id — usado quando o chamador agrupa
+   * identidades do mesmo fornecedor (cadastro + usuários de portal da mesma
+   * raiz de CNPJ) e quer que TODOS os documentos caiam na mesma pasta, com o
+   * mesmo prefixo de nome. Sobrepõe getSupplierName(doc).
+   */
+  docFolderNames?: Map<string, string>
+}
+
+/**
+ * Raiz de CNPJ (8 primeiros dígitos, sem máscara) — identifica a EMPRESA.
+ * Cadastro (suppliers) e usuário do portal da mesma empresa podem ter CNPJs
+ * com sufixos diferentes (matriz 0001-70 x filial 0006-84); mesmo CPF
+ * (11 dígitos) ou tax_id incompleto não têm raiz útil e devolvem ''.
+ */
+export function getCnpjRoot(taxId?: string | null): string {
+  const digits = (taxId || '').replace(/\D/g, '')
+  return digits.length === 14 ? digits.slice(0, 8) : ''
 }
 
 export class ExportCancelledError extends Error {
@@ -141,7 +159,14 @@ export async function exportDocumentsZip(
   docs: any[],
   { singleSupplier = false, ...options }: ExportOptions & { singleSupplier?: boolean },
 ): Promise<void> {
-  const { fileToken, onProgress, shouldCancel, autoDownload = true, concurrency = 4 } = options
+  const {
+    fileToken,
+    onProgress,
+    shouldCancel,
+    autoDownload = true,
+    concurrency = 4,
+    docFolderNames,
+  } = options
 
   const list = docs.filter((d) => d && d.file)
   if (list.length === 0) {
@@ -159,7 +184,10 @@ export async function exportDocumentsZip(
 
   for (const doc of list) {
     if (shouldCancel?.()) throw new ExportCancelledError()
-    const supplierName = sanitizeName(getSupplierName(doc)) || 'Fornecedor'
+    // docFolderNames: quando o chamador agrupa identidades do mesmo fornecedor
+    // (raiz de CNPJ), garante prefixo/pasta iguais para todas as identidades.
+    const supplierName =
+      sanitizeName(docFolderNames?.get(doc.id) || getSupplierName(doc)) || 'Fornecedor'
     const base = buildExportFileName({
       supplierName,
       fileName: getDocFileName(doc),

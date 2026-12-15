@@ -23,6 +23,7 @@ import {
 import {
   exportDocumentsZip,
   getSupplierName,
+  getCnpjRoot,
   ExportCancelledError,
   type ExportProgress,
 } from '@/lib/exportDocuments'
@@ -39,23 +40,92 @@ interface SupplierGroup {
   id: string
   name: string
   docs: any[]
+  /** Nome de pasta comum a todas as identidades mescladas do grupo (opcional). */
+  folderName?: string
 }
 
+/**
+ * Agrupa os documentos por fornecedor DEDUPLICANDO pela RAIZ do CNPJ
+ * (8 primeiros dígitos, sem máscara): cadastro (supplier) e usuário do portal
+ * da mesma empresa podem ter CNPJs com sufixos diferentes (matriz/filial) e
+ * antes entravam duas vezes na lista. Identidades sem CNPJ útil (CPF, vazio,
+ * tax_id incompleto) seguem como entradas próprias, como hoje.
+ */
 function groupBySupplier(documents: any[]): SupplierGroup[] {
-  const groups = new Map<string, SupplierGroup>()
-  for (const doc of documents) {
-    const name = getSupplierName(doc)
-    // O "fornecedor" do documento é o usuário dono do upload (mesmo critério
-    // do filtro "Filtrar por Fornecedor" da página, que compara com doc.user).
-    const key = doc.user || doc.supplier || name
-    const group = groups.get(key)
-    if (group) {
-      group.docs.push(doc)
-    } else {
-      groups.set(key, { id: key, name, docs: [doc] })
-    }
+  interface Identity {
+    id: string
+    docs: any[]
+    root: string
+    hasRegistration: boolean
+    registrationName: string
+    fallbackName: string
   }
-  return Array.from(groups.values())
+  const identities = new Map<string, Identity>()
+  const byRoot = new Map<string, string[]>()
+
+  const identityKey = (kind: 'supplier' | 'user', id: string) => `${kind}:${id}`
+
+  for (const doc of documents) {
+    const supplierId: string = doc.supplier || ''
+    const userId: string = doc.user || ''
+    const name = getSupplierName(doc)
+    // Mesmo critério de antes para quem não tem identidade por id.
+    const fallbackId = supplierId || userId || name
+    const kind: 'supplier' | 'user' | null = supplierId ? 'supplier' : userId ? 'user' : null
+    const key = kind ? identityKey(kind, kind === 'supplier' ? supplierId : userId) : fallbackId
+    const root = getCnpjRoot(
+      kind === 'supplier' ? doc.expand?.supplier?.tax_id : doc.expand?.user?.tax_id,
+    )
+
+    let identity = identities.get(key)
+    if (!identity) {
+      identity = {
+        id: key,
+        docs: [],
+        root,
+        hasRegistration: false,
+        registrationName: '',
+        fallbackName: name,
+      }
+      identities.set(key, identity)
+      if (root) {
+        const roots = byRoot.get(root) || []
+        roots.push(key)
+        byRoot.set(root, roots)
+      }
+    }
+    if (kind === 'supplier') {
+      identity.hasRegistration = true
+      identity.registrationName =
+        doc.expand?.supplier?.legal_name || doc.expand?.supplier?.name || name
+    }
+    identity.docs.push(doc)
+  }
+
+  // Mescla identidades da MESMA raiz de CNPJ numa única entrada.
+  const groups: SupplierGroup[] = []
+  const merged = new Set<string>()
+  for (const identity of identities.values()) {
+    if (merged.has(identity.id)) continue
+    const rootKeys = identity.root ? byRoot.get(identity.root) || [] : []
+    const members = [
+      identity,
+      ...rootKeys.filter((k) => k !== identity.id).map((k) => identities.get(k)!),
+    ]
+    for (const m of members) merged.add(m.id)
+
+    const registration = members.find((m) => m.hasRegistration)
+    // Nome da pasta/entrada: cadastro do fornecedor quando existir; senão o
+    // nome do usuário (primeira identidade sem cadastro no grupo).
+    const name = registration?.registrationName || members[0].fallbackName
+    groups.push({
+      id: identity.id,
+      name,
+      docs: members.flatMap((m) => m.docs),
+      folderName: members.length > 1 ? name : undefined,
+    })
+  }
+  return groups
 }
 
 function sanitizeZipName(name: string): string {
@@ -178,9 +248,17 @@ export function ExportDocumentsDialog({
     setProgress({ percent: 0, message: 'Preparando exportação...' })
     try {
       const fileToken = await pb.files.getToken()
+      // Documentos de identidades mescladas (mesma raiz de CNPJ) caem todos na
+      // mesma pasta/prefixo, com o nome do cadastro do fornecedor (ou do
+      // usuário, quando não há cadastro).
+      const docFolderNames = new Map<string, string>()
+      for (const g of groups) {
+        if (g.folderName) for (const d of g.docs) docFolderNames.set(d.id, g.folderName)
+      }
       await exportDocumentsZip(docsToExport, {
         fileToken,
         singleSupplier: !!selectedGroup,
+        docFolderNames,
         onProgress: setProgress,
         shouldCancel: () => cancelRequestedRef.current,
       })
