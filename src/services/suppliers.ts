@@ -64,7 +64,22 @@ export const getCorporateGroupUserIds = async (supplierId: string): Promise<stri
   // (que filtra por `doc.user`).
   const taxIds = uniqueSupplierTaxIds(supplier)
   if (taxIds.length > 0) {
-    const taxFilter = taxIds.map((t) => `tax_id = "${t}"`).join(' || ')
+    // A igualdade exata não basta: o usuário criado pelo portal pode ter o CNPJ
+    // de uma FILIAL do grupo (ex.: matriz 20.681.015/0001-70 no cadastro e
+    // 20.681.015/0006-84 no usuário do portal). CPF tem 11 dígitos, CNPJ 14.
+    const cnpjRoots = taxIds
+      .map((t) => t.replace(/\D/g, ''))
+      .filter((digits) => digits.length === 14)
+      .map((digits) => digits.slice(0, 8))
+    // Contenção (`~`) pela raiz, tanto formatada ("20.681.015") quanto só
+    // dígitos ("20681015"), porque o campo pode estar gravado de ambas as formas.
+    const taxFilter = [
+      ...taxIds.map((t) => `tax_id = "${t}"`),
+      ...cnpjRoots.flatMap((root) => [
+        `tax_id ~ "${root.slice(0, 2)}.${root.slice(2, 5)}.${root.slice(5, 8)}"`,
+        `tax_id ~ "${root}"`,
+      ]),
+    ].join(' || ')
     try {
       const fallbackUsers = await pb.collection('users').getFullList({
         filter: `role = "Fornecedor" && (${taxFilter})`,

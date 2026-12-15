@@ -126,10 +126,10 @@ export default function AdminUploadDocuments() {
     ;(async () => {
       try {
         const ids = await getCorporateGroupUserIds(selectedSupplier.id)
-        if (!cancelled) setGroupUserIds(ids.length > 0 ? ids : [selectedSupplier.id])
+        if (!cancelled) setGroupUserIds(ids)
       } catch (err) {
         console.error('Erro ao buscar grupo corporativo:', err)
-        if (!cancelled) setGroupUserIds([selectedSupplier.id])
+        if (!cancelled) setGroupUserIds([])
       }
     })()
     return () => {
@@ -203,6 +203,7 @@ export default function AdminUploadDocuments() {
     return (
       <SupplierModulesView
         supplier={selectedSupplier}
+        groupUserIds={groupUserIds}
         onBack={backToList}
         onSelectModule={(mod) => setSelectedModule(mod)}
       />
@@ -306,10 +307,13 @@ export default function AdminUploadDocuments() {
    */
   function SupplierModulesView({
     supplier,
+    groupUserIds,
     onBack,
     onSelectModule,
   }: {
     supplier: any
+    /** Usuários do grupo corporativo (ids de `users`), já resolvidos no pai. */
+    groupUserIds: string[]
     onBack: () => void
     onSelectModule: (mod: SelectedModule) => void
   }) {
@@ -333,8 +337,10 @@ export default function AdminUploadDocuments() {
           } catch (e) {
             console.error('Erro ao buscar grupo corporativo:', e)
           }
-          if (userIds.length === 0) userIds = [supplier.id]
-          const usersFilter = userIds.map((id) => `user = "${id}"`).join(' || ')
+          // Sem usuários resolvidos (fornecedor sem vínculo em users), os
+          // cadastros ficam simplesmente vazios — nunca filtrar `user` por um id
+          // de `suppliers`, que nunca bate.
+          const usersFilter = userIds.map((id) => `user = "${id}"`).join(' || ') || 'id = ""'
 
           const [emps, vehs, ctrs, fsts] = await Promise.all([
             pb.collection('employees').getFullList({ filter: usersFilter, requestKey: null }),
@@ -369,7 +375,9 @@ export default function AdminUploadDocuments() {
     useRealtime('contracts', () => void loadEntities())
     useRealtime('forest_areas', () => void loadEntities())
 
-    const supplierUserId = (employees[0]?.user as string) || supplier.id
+    // `user` nas entidades deve ser um id de `users` (não de `suppliers`):
+    // sem usuário resolvido no grupo, grava vazio.
+    const supplierUserId = (employees[0]?.user as string) || groupUserIds[0] || ''
 
     const openCreate = (mod: 'employee' | 'vehicle' | 'contract') => {
       setDialogModule(mod)
