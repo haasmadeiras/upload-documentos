@@ -33,6 +33,21 @@ import { extractDocumentText } from '@/lib/extractPdfText'
 import { useRealtime } from '@/hooks/use-realtime'
 import { extractFieldErrors, getErrorMessage } from '@/lib/pocketbase/errors'
 import { cn } from '@/lib/utils'
+import {
+  DocumentReviewDialog,
+  toIsoDate,
+  type DocumentReviewValues,
+} from '@/components/admin/DocumentReviewDialog'
+
+/** Documento aguardando a confirmação do usuário após a análise da IA. */
+interface PendingReview {
+  id: string
+  documentName: string
+  aiStatus: string
+  aiRejection: string
+  aiExpiration: string
+  initialExpiration: string
+}
 
 interface AdminDocumentUploadFormProps {
   definition: any
@@ -73,6 +88,8 @@ export function AdminDocumentUploadForm({
   const [progressValue, setProgressValue] = useState(0)
   const [isReuploading, setIsReuploading] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [review, setReview] = useState<PendingReview | null>(null)
+  const [reviewSaving, setReviewSaving] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const validatingRef = useRef(false)
   const resultShownRef = useRef<string | null>(null)
@@ -146,6 +163,15 @@ export function AdminDocumentUploadForm({
         } else if (validatingRef.current && resultShownRef.current !== docs[0].id) {
           resultShownRef.current = docs[0].id
           setValidating(false)
+          // Análise concluída em segundo plano: abre a confirmação do usuário.
+          setReview({
+            id: docs[0].id,
+            documentName: docs[0].title || definition.name,
+            aiStatus: docs[0].status,
+            aiRejection: docs[0].rejection_reason || '',
+            aiExpiration: toIsoDate(docs[0].analysis_log?.extracted_expiration_date),
+            initialExpiration: toIsoDate(docs[0].expiration_date),
+          })
 
           if (docs[0].status === 'Rejected' || docs[0].status === 'Vencido') {
             toast.error('O documento foi rejeitado pela análise.', {
@@ -243,6 +269,15 @@ export function AdminDocumentUploadForm({
         setValidating(true)
       } else {
         setValidating(false)
+        // Pop-up de confirmação: o usuário define o status/vencimento finais.
+        setReview({
+          id: fresh.id,
+          documentName: fresh.title || definition.name,
+          aiStatus: fresh.status,
+          aiRejection: fresh.rejection_reason || '',
+          aiExpiration: toIsoDate(fresh.analysis_log?.extracted_expiration_date),
+          initialExpiration: toIsoDate(fresh.expiration_date),
+        })
         if (fresh.status === 'Rejected' || fresh.status === 'Vencido') {
           toast.error('O documento foi rejeitado pela análise.', {
             description:
@@ -273,6 +308,38 @@ export function AdminDocumentUploadForm({
       setValidating(false)
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  /** Grava o status e o vencimento escolhidos pelo usuário (prevalecem sobre a IA). */
+  const handleReviewConfirm = async (values: DocumentReviewValues) => {
+    if (!review) return
+    setReviewSaving(true)
+    try {
+      const rejectionReason =
+        values.status === 'Approved'
+          ? ''
+          : values.status === 'Vencido'
+            ? 'DOCUMENTO VENCIDO'
+            : values.status === 'Aguardando Aprovação'
+              ? 'Análise Manual Necessária'
+              : review.aiRejection || 'Documento rejeitado pelo revisor.'
+      await updateDocument(review.id, {
+        status: values.status,
+        rejection_reason: rejectionReason,
+        expiration_date: values.expiration ? `${values.expiration} 12:00:00.000Z` : null,
+      })
+      const fresh = await pb.collection('documents').getOne(review.id, { requestKey: null })
+      setExistingDoc(fresh)
+      setReview(null)
+      toast.success('Documento gravado com o status e vencimento informados.')
+    } catch (err) {
+      console.error(err)
+      toast.error('Erro ao gravar o status do documento.', {
+        description: getErrorMessage(err),
+      })
+    } finally {
+      setReviewSaving(false)
     }
   }
 
@@ -599,6 +666,21 @@ export function AdminDocumentUploadForm({
             </div>
           </DialogContent>
         </Dialog>
+      )}
+      {review && (
+        <DocumentReviewDialog
+          key={review.id + review.aiStatus + review.aiExpiration}
+          open
+          onOpenChange={(open) => {
+            if (!open && !reviewSaving) setReview(null)
+          }}
+          documentName={review.documentName}
+          aiStatus={review.aiStatus}
+          aiExpiration={review.aiExpiration}
+          initialExpiration={review.initialExpiration}
+          saving={reviewSaving}
+          onConfirm={handleReviewConfirm}
+        />
       )}
     </div>
   )
