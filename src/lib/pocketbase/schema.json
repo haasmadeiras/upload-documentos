@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T13:14:26.354Z",
+  "generatedAt": "2026-12-15T13:25:25.170Z",
   "collections": [
     {
       "name": "users",
@@ -451,6 +451,12 @@
           "type": "bool",
           "required": false,
           "system": false
+        },
+        {
+          "name": "deleted_at",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX `idx_employees_forest` ON `employees` (forest_area)"]
@@ -535,6 +541,12 @@
         {
           "name": "is_active",
           "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "deleted_at",
+          "type": "date",
           "required": false,
           "system": false
         }
@@ -624,6 +636,12 @@
         {
           "name": "is_active",
           "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "deleted_at",
+          "type": "date",
           "required": false,
           "system": false
         }

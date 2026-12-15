@@ -20,11 +20,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { History, ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { EntityRowActions } from '@/components/admin/EntityRowActions'
 import { AdminDocumentUploadForm } from '@/components/admin/AdminDocumentUploadForm'
 import { EntityCreateDialogs } from '@/components/admin/EntityCreateDialogs'
 import { ModuleRequirements } from '@/components/admin/ModuleRequirements'
-import { Loader2 } from 'lucide-react'
 import { getDocumentDefinitions } from '@/services/document_definitions'
 import type { DocumentDefinition } from '@/services/document_definitions'
 import { getCorporateGroupUserIds } from '@/services/suppliers'
@@ -41,6 +41,29 @@ const MODULES = [
 ] as const
 
 type ModuleKey = (typeof MODULES)[number]['key']
+
+/** Linha exibida nos módulos do passo 2 (itens ativos e do histórico). */
+interface ModuleItem {
+  id: string
+  label: string
+  subtitle?: string
+  inactive?: boolean
+}
+
+/** Monta as linhas de um módulo a partir dos registros brutos. */
+function toItems(
+  list: any[],
+  subtitleOf: (r: any) => string,
+  labelOf: (r: any) => string,
+  inactiveOf?: (r: any) => boolean,
+): ModuleItem[] {
+  return list.map((r) => ({
+    id: r.id,
+    label: labelOf(r),
+    subtitle: subtitleOf(r),
+    inactive: inactiveOf ? inactiveOf(r) : undefined,
+  }))
+}
 
 interface SelectedModule {
   key: ModuleKey
@@ -146,35 +169,34 @@ export default function AdminUploadDocuments() {
   }, [selectedSupplier?.id])
 
   // Busca o cadastro alvo do passo 3 para saber se está inativo (is_active=false).
+  // Vale para colaborador/veículo/contratado (is_active da 0082) e para áreas
+  // florestais (is_active controlado pelo cadastro do fornecedor).
   useRealtime('employees', () => setEntitiesTick((t) => t + 1))
   useRealtime('vehicles', () => setEntitiesTick((t) => t + 1))
   useRealtime('contracts', () => setEntitiesTick((t) => t + 1))
+  useRealtime('forest_areas', () => setEntitiesTick((t) => t + 1))
   useEffect(() => {
     let cancelled = false
     setTargetInactive(false)
     if (!selectedModule) return
-    if (
-      selectedModule.key === 'employee' ||
-      selectedModule.key === 'vehicle' ||
-      selectedModule.key === 'contract'
-    ) {
-      const collection =
-        selectedModule.key === 'employee'
-          ? 'employees'
-          : selectedModule.key === 'vehicle'
-            ? 'vehicles'
-            : 'contracts'
-      ;(async () => {
-        try {
-          const rec = await pb
-            .collection(collection)
-            .getOne(selectedModule.targetId, { requestKey: null })
-          if (!cancelled) setTargetInactive((rec as any).is_active === false)
-        } catch {
-          if (!cancelled) setTargetInactive(false)
-        }
-      })()
+    const collectionByModule: Partial<Record<ModuleKey, string>> = {
+      employee: 'employees',
+      vehicle: 'vehicles',
+      contract: 'contracts',
+      forest: 'forest_areas',
     }
+    const collection = collectionByModule[selectedModule.key]
+    if (!collection) return
+    ;(async () => {
+      try {
+        const rec = await pb
+          .collection(collection)
+          .getOne(selectedModule.targetId, { requestKey: null })
+        if (!cancelled) setTargetInactive((rec as any).is_active === false)
+      } catch {
+        if (!cancelled) setTargetInactive(false)
+      }
+    })()
     return () => {
       cancelled = true
     }
@@ -486,12 +508,20 @@ export default function AdminUploadDocuments() {
               moduleKey="employee"
               title="Colaboradores"
               icon={<Users className="w-4 h-4 text-primary shrink-0" />}
-              items={employees.map((e) => ({
-                id: e.id,
-                label: e.name,
-                subtitle: [e.tax_id, e.role].filter(Boolean).join(' • '),
-              }))}
+              items={toItems(
+                employees.filter((e) => !e.deleted_at),
+                (e) => [e.tax_id, e.role].filter(Boolean).join(' • '),
+                (e) => e.name,
+                (e) => e.is_active === false,
+              )}
               records={employees}
+              deletedItems={toItems(
+                employees.filter((e) => !!e.deleted_at),
+                (e) => [e.tax_id, e.role].filter(Boolean).join(' • '),
+                (e) => e.name,
+                (e) => e.is_active === false,
+              )}
+              deletedRecords={employees.filter((e) => !!e.deleted_at)}
               rowActionKind="employee"
               onRefresh={() => void loadEntities()}
               emptyText="Nenhum colaborador cadastrado para este fornecedor."
@@ -504,12 +534,20 @@ export default function AdminUploadDocuments() {
               moduleKey="vehicle"
               title="Veículos"
               icon={<Car className="w-4 h-4 text-primary shrink-0" />}
-              items={vehicles.map((v) => ({
-                id: v.id,
-                label: v.plate + (v.model ? ` — ${v.model}` : ''),
-                subtitle: [v.brand, v.model, v.year].filter(Boolean).join(' • '),
-              }))}
+              items={toItems(
+                vehicles.filter((v) => !v.deleted_at),
+                (v) => [v.brand, v.model, v.year].filter(Boolean).join(' • '),
+                (v) => v.plate + (v.model ? ` — ${v.model}` : ''),
+                (v) => v.is_active === false,
+              )}
               records={vehicles}
+              deletedItems={toItems(
+                vehicles.filter((v) => !!v.deleted_at),
+                (v) => [v.brand, v.model, v.year].filter(Boolean).join(' • '),
+                (v) => v.plate + (v.model ? ` — ${v.model}` : ''),
+                (v) => v.is_active === false,
+              )}
+              deletedRecords={vehicles.filter((v) => !!v.deleted_at)}
               rowActionKind="vehicle"
               onRefresh={() => void loadEntities()}
               emptyText="Nenhum veículo cadastrado para este fornecedor."
@@ -522,12 +560,20 @@ export default function AdminUploadDocuments() {
               moduleKey="contract"
               title="Contratados"
               icon={<FileSignature className="w-4 h-4 text-primary shrink-0" />}
-              items={contracts.map((c) => ({
-                id: c.id,
-                label: c.contract_number || c.title || c.id,
-                subtitle: [c.description].filter(Boolean).join(' • '),
-              }))}
+              items={toItems(
+                contracts.filter((c) => !c.deleted_at),
+                (c) => [c.description].filter(Boolean).join(' • '),
+                (c) => c.contract_number || c.title || c.id,
+                (c) => c.is_active === false,
+              )}
               records={contracts}
+              deletedItems={toItems(
+                contracts.filter((c) => !!c.deleted_at),
+                (c) => [c.description].filter(Boolean).join(' • '),
+                (c) => c.contract_number || c.title || c.id,
+                (c) => c.is_active === false,
+              )}
+              deletedRecords={contracts.filter((c) => !!c.deleted_at)}
               rowActionKind="contract"
               onRefresh={() => void loadEntities()}
               emptyText="Nenhum contratado cadastrado para este fornecedor."
@@ -540,11 +586,12 @@ export default function AdminUploadDocuments() {
               moduleKey="forest"
               title="Áreas Florestais"
               icon={<TreePine className="w-4 h-4 text-primary shrink-0" />}
-              items={forests.map((f) => ({
-                id: f.id,
-                label: f.name + (f.registration_number ? ` (${f.registration_number})` : ''),
-                subtitle: [f.location].filter(Boolean).join(' • '),
-              }))}
+              items={toItems(
+                forests,
+                (f) => [f.location].filter(Boolean).join(' • '),
+                (f) => f.name + (f.registration_number ? ` (${f.registration_number})` : ''),
+                (f) => f.is_active === false,
+              )}
               emptyText="Nenhuma área florestal cadastrada para este fornecedor."
               onSelect={onSelectModule}
             />
@@ -577,13 +624,17 @@ function ModuleSection({
   moduleKey: ModuleKey
   title: string
   icon: React.ReactNode
-  items: { id: string; label: string; subtitle?: string }[]
+  items: { id: string; label: string; subtitle?: string; inactive?: boolean }[]
   /** Registros brutos (quando o módulo tem Inativar/Excluir). */
   records?: Record<string, any>[]
   /** Módulo para as ações de linha (null nas áreas florestais). */
   rowActionKind?: 'employee' | 'vehicle' | 'contract'
   /** Recarrega a lista após Inativar/Reativar/Excluir. */
   onRefresh?: () => void
+  /** Cadastros excluídos (deleted_at) — entram na seção Histórico. */
+  deletedItems?: { id: string; label: string; subtitle?: string; inactive?: boolean }[]
+  /** Registros brutos dos excluídos, para a ação Restaurar. */
+  deletedRecords?: Record<string, any>[]
   emptyText?: string
   onSelect: (mod: SelectedModule) => void
   onCreate?: () => void
@@ -591,8 +642,11 @@ function ModuleSection({
   createIcon?: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
+  const [showHistory, setShowHistory] = useState(false)
   const byId = useMemo(() => new Map((records || []).map((r) => [r.id, r])), [records])
-  if (items.length === 0 && !onCreate) {
+  const deletedById = useMemo(() => new Map((deletedRecords || []).map((r) => [r.id, r])), [])
+  const hasHistory = (deletedItems || []).length > 0
+  if (items.length === 0 && !onCreate && !hasHistory) {
     return (
       <Card>
         <CardHeader className="pb-2">
@@ -603,6 +657,54 @@ function ModuleSection({
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">{emptyText}</CardContent>
       </Card>
+    )
+  }
+
+  const renderRow = (
+    item: { id: string; label: string; subtitle?: string; inactive?: boolean },
+    deleted: boolean,
+  ) => {
+    const raw = deleted ? deletedById.get(item.id) : byId.get(item.id)
+    return (
+      <li key={item.id} className={`py-2 ${deleted ? 'opacity-80' : ''}`}>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium truncate">{item.label}</p>
+            {item.subtitle && (
+              <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {deleted ? (
+              <Badge variant="outline" className="text-rose-600 border-rose-600/40">
+                Excluído
+              </Badge>
+            ) : (
+              item.inactive && (
+                <Badge variant="outline" className="text-amber-600 border-amber-600/40">
+                  Inativo
+                </Badge>
+              )
+            )}
+            {rowActionKind && raw && (
+              <EntityRowActions
+                kind={rowActionKind}
+                record={raw as { id: string; is_active?: boolean; deleted_at?: string }}
+                onChanged={onRefresh ? () => onRefresh() : undefined}
+              />
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => onSelect({ key: moduleKey, targetId: item.id, label: item.label })}
+            >
+              <FileText className="w-4 h-4" />
+              {deleted ? 'Consultar' : 'Anexar'}
+            </Button>
+          </div>
+        </div>
+      </li>
     )
   }
 
@@ -628,44 +730,35 @@ function ModuleSection({
       {open && (
         <CardContent>
           <ul className="divide-y" role="list">
-            {items.map((item) => (
-              <li key={item.id} className="py-2">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium truncate">{item.label}</p>
-                    {item.subtitle && (
-                      <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {rowActionKind && byId.get(item.id)?.is_active === false && (
-                      <Badge variant="outline" className="text-amber-600 border-amber-600/40">
-                        Inativo
-                      </Badge>
-                    )}
-                    {rowActionKind && byId.get(item.id) && (
-                      <EntityRowActions
-                        kind={rowActionKind}
-                        record={byId.get(item.id) as { id: string; is_active?: boolean }}
-                        onChanged={onRefresh ? () => onRefresh() : undefined}
-                      />
-                    )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="gap-2"
-                      onClick={() =>
-                        onSelect({ key: moduleKey, targetId: item.id, label: item.label })
-                      }
-                    >
-                      <FileText className="w-4 h-4" />
-                      Anexar
-                    </Button>
-                  </div>
-                </div>
-              </li>
-            ))}
+            {items.map((item) => renderRow(item, false))}
+            {items.length === 0 && (
+              <li className="py-2 text-sm text-muted-foreground">{emptyText}</li>
+            )}
           </ul>
+          {hasHistory && (
+            <div className="mt-3 border-t pt-2">
+              <button
+                type="button"
+                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                aria-expanded={showHistory}
+                onClick={() => setShowHistory((v) => !v)}
+              >
+                {showHistory ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+                <History className="w-3.5 h-3.5" />
+                Histórico ({deletedItems!.length} excluído{deletedItems!.length === 1 ? '' : 's'}) —
+                com documentos anexados preservados
+              </button>
+              {showHistory && (
+                <ul className="divide-y mt-1" role="list">
+                  {deletedItems!.map((item) => renderRow(item, true))}
+                </ul>
+              )}
+            </div>
+          )}
         </CardContent>
       )}
     </Card>

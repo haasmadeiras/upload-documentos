@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Power, PowerOff, Trash2 } from 'lucide-react'
+import { ArchiveRestore, Loader2, Power, PowerOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
@@ -24,29 +24,18 @@ const ENTITY: Record<EntityKind, { collection: string; docField: string }> = {
   contract: { collection: 'contracts', docField: 'contract' },
 }
 
-const LABELS: Record<EntityKind, { one: string; delete: string }> = {
-  employee: {
-    one: 'colaborador',
-    delete:
-      'O colaborador será removido permanentemente. Os documentos já anexados a ele também serão excluídos.',
-  },
-  vehicle: {
-    one: 'veículo',
-    delete:
-      'O veículo será removido permanentemente. Os documentos já anexados a ele também serão excluídos.',
-  },
-  contract: {
-    one: 'contratado',
-    delete:
-      'O contratado será removido permanentemente. Os documentos já anexados a ele também serão excluídos.',
-  },
+const LABELS: Record<EntityKind, { one: string }> = {
+  employee: { one: 'colaborador' },
+  vehicle: { one: 'veículo' },
+  contract: { one: 'contratado' },
 }
 
 /**
- * Ações Inativar/Reativar e Excluir de um cadastro (Colaboradores, Veículos,
- * Contratados) em /admin/upload-documentos. A exclusão remove junto os
- * documentos vinculados (documents.employee/vehicle/contract) para não deixar
- * anexos órfãos inflando o painel de documentos do fornecedor.
+ * Ações Inativar/Reativar, Excluir e Restaurar de um cadastro (Colaboradores,
+ * Veículos, Contratados) em /admin/upload-documentos. A exclusão é um soft
+ * delete: grava `deleted_at` em vez de apagar o registro, preservando o
+ * histórico de documentos anexados (documents.employee/vehicle/contract) —
+ * o cadastro sai da listagem ativa e fica consultável na seção "Histórico".
  */
 export function EntityRowActions({
   kind,
@@ -54,7 +43,7 @@ export function EntityRowActions({
   onChanged,
 }: {
   kind: EntityKind
-  record: { id: string; is_active?: boolean }
+  record: { id: string; is_active?: boolean; deleted_at?: string }
   onChanged: () => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -81,17 +70,14 @@ export function EntityRowActions({
     }
   }
 
+  /** Soft delete: o cadastro e os documentos anexados permanecem salvos. */
   const remove = async () => {
     setBusy(true)
     try {
-      // Remove primeiro os documentos vinculados; a listagem some via realtime.
-      const docs = await pb.collection('documents').getFullList({
-        filter: `${entity.docField} = "${record.id}"`,
-        requestKey: null,
-      })
-      await Promise.all(docs.map((d) => pb.collection('documents').delete(d.id)))
-      await pb.collection(entity.collection).delete(record.id)
-      toast.success('Cadastro excluído com sucesso!')
+      await pb
+        .collection(entity.collection)
+        .update(record.id, { deleted_at: new Date().toISOString().replace('T', ' ') })
+      toast.success('Cadastro excluído. O histórico de documentos dele permanece consultável.')
       onChanged()
     } catch (err: any) {
       toast.error(`Erro ao excluir ${labels.one}.`, { description: getErrorMessage(err) })
@@ -99,6 +85,40 @@ export function EntityRowActions({
       setBusy(false)
       setConfirmDelete(false)
     }
+  }
+
+  /** Volta o cadastro para a listagem ativa (histórico de documentos intacto). */
+  const restore = async () => {
+    setBusy(true)
+    try {
+      await pb.collection(entity.collection).update(record.id, { deleted_at: null })
+      toast.success('Cadastro restaurado para a listagem ativa.')
+      onChanged()
+    } catch (err: any) {
+      toast.error(`Erro ao restaurar ${labels.one}.`, { description: getErrorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (record.deleted_at) {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="gap-1.5 text-muted-foreground hover:text-foreground"
+        disabled={busy}
+        aria-label={`Restaurar ${labels.one} para a listagem ativa`}
+        onClick={() => void restore()}
+      >
+        {busy ? (
+          <Loader2 className="w-4 h-4 animate-spin" />
+        ) : (
+          <ArchiveRestore className="w-4 h-4" />
+        )}
+        Restaurar
+      </Button>
+    )
   }
 
   return (
@@ -154,12 +174,15 @@ export function EntityRowActions({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Confirmação de exclusão. */}
+      {/* Confirmação de exclusão (soft delete — histórico preservado). */}
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir este {labels.one}?</AlertDialogTitle>
-            <AlertDialogDescription>{labels.delete}</AlertDialogDescription>
+            <AlertDialogDescription>
+              O {labels.one} sai da listagem ativa e vai para o Histórico desta tela. Os documentos
+              já anexados a ele permanecem salvos e continuam consultáveis — nada é apagado.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
