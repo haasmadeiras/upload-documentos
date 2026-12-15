@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   UploadCloud,
   FileText,
@@ -19,6 +19,8 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { EntityRowActions } from '@/components/admin/EntityRowActions'
 import { AdminDocumentUploadForm } from '@/components/admin/AdminDocumentUploadForm'
 import { EntityCreateDialogs } from '@/components/admin/EntityCreateDialogs'
 import { ModuleRequirements } from '@/components/admin/ModuleRequirements'
@@ -77,6 +79,12 @@ export default function AdminUploadDocuments() {
    * com `user` (sem preencher `supplier`) — o mesmo critério das demais telas.
    */
   const [groupUserIds, setGroupUserIds] = useState<string[]>([])
+  /**
+   * Passo 3: cadastro alvo está inativo? (colaborador/veículo/contratado)
+   * Inativo = as exigências de documento deixam de ser cobradas no painel.
+   */
+  const [targetInactive, setTargetInactive] = useState(false)
+  const [entitiesTick, setEntitiesTick] = useState(0)
 
   // Perfis permitidos: Admin (ou isAdmin) e Colaborador — igual às demais telas admin.
   const isAdminOrColab =
@@ -137,6 +145,41 @@ export default function AdminUploadDocuments() {
     }
   }, [selectedSupplier?.id])
 
+  // Busca o cadastro alvo do passo 3 para saber se está inativo (is_active=false).
+  useRealtime('employees', () => setEntitiesTick((t) => t + 1))
+  useRealtime('vehicles', () => setEntitiesTick((t) => t + 1))
+  useRealtime('contracts', () => setEntitiesTick((t) => t + 1))
+  useEffect(() => {
+    let cancelled = false
+    setTargetInactive(false)
+    if (!selectedModule) return
+    if (
+      selectedModule.key === 'employee' ||
+      selectedModule.key === 'vehicle' ||
+      selectedModule.key === 'contract'
+    ) {
+      const collection =
+        selectedModule.key === 'employee'
+          ? 'employees'
+          : selectedModule.key === 'vehicle'
+            ? 'vehicles'
+            : 'contracts'
+      ;(async () => {
+        try {
+          const rec = await pb
+            .collection(collection)
+            .getOne(selectedModule.targetId, { requestKey: null })
+          if (!cancelled) setTargetInactive((rec as any).is_active === false)
+        } catch {
+          if (!cancelled) setTargetInactive(false)
+        }
+      })()
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [selectedModule?.key, selectedModule?.targetId, entitiesTick])
+
   const filteredSuppliers = suppliers.filter((s) => {
     if (!search.trim()) return true
     const q = search.toLowerCase()
@@ -189,6 +232,7 @@ export default function AdminUploadDocuments() {
         label={`${selectedModule.label} — ${selectedSupplier.legal_name || selectedSupplier.name}`}
         definitions={moduleDefinitions}
         supplierUserIds={groupUserIds}
+        targetInactive={targetInactive}
         onBack={() => setSelectedModule(null)}
         onAnexar={(def) => setSelectedDefinition(def)}
       />
@@ -447,6 +491,9 @@ export default function AdminUploadDocuments() {
                 label: e.name,
                 subtitle: [e.tax_id, e.role].filter(Boolean).join(' • '),
               }))}
+              records={employees}
+              rowActionKind="employee"
+              onRefresh={() => void loadEntities()}
               emptyText="Nenhum colaborador cadastrado para este fornecedor."
               onSelect={onSelectModule}
               onCreate={() => openCreate('employee')}
@@ -462,6 +509,9 @@ export default function AdminUploadDocuments() {
                 label: v.plate + (v.model ? ` — ${v.model}` : ''),
                 subtitle: [v.brand, v.model, v.year].filter(Boolean).join(' • '),
               }))}
+              records={vehicles}
+              rowActionKind="vehicle"
+              onRefresh={() => void loadEntities()}
               emptyText="Nenhum veículo cadastrado para este fornecedor."
               onSelect={onSelectModule}
               onCreate={() => openCreate('vehicle')}
@@ -477,6 +527,9 @@ export default function AdminUploadDocuments() {
                 label: c.contract_number || c.title || c.id,
                 subtitle: [c.description].filter(Boolean).join(' • '),
               }))}
+              records={contracts}
+              rowActionKind="contract"
+              onRefresh={() => void loadEntities()}
               emptyText="Nenhum contratado cadastrado para este fornecedor."
               onSelect={onSelectModule}
               onCreate={() => openCreate('contract')}
@@ -512,6 +565,9 @@ function ModuleSection({
   title,
   icon,
   items,
+  records,
+  rowActionKind,
+  onRefresh,
   emptyText,
   onSelect,
   onCreate,
@@ -522,6 +578,12 @@ function ModuleSection({
   title: string
   icon: React.ReactNode
   items: { id: string; label: string; subtitle?: string }[]
+  /** Registros brutos (quando o módulo tem Inativar/Excluir). */
+  records?: Record<string, any>[]
+  /** Módulo para as ações de linha (null nas áreas florestais). */
+  rowActionKind?: 'employee' | 'vehicle' | 'contract'
+  /** Recarrega a lista após Inativar/Reativar/Excluir. */
+  onRefresh?: () => void
   emptyText?: string
   onSelect: (mod: SelectedModule) => void
   onCreate?: () => void
@@ -529,7 +591,7 @@ function ModuleSection({
   createIcon?: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
-
+  const byId = useMemo(() => new Map((records || []).map((r) => [r.id, r])), [records])
   if (items.length === 0 && !onCreate) {
     return (
       <Card>
@@ -576,6 +638,18 @@ function ModuleSection({
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    {rowActionKind && byId.get(item.id)?.is_active === false && (
+                      <Badge variant="outline" className="text-amber-600 border-amber-600/40">
+                        Inativo
+                      </Badge>
+                    )}
+                    {rowActionKind && byId.get(item.id) && (
+                      <EntityRowActions
+                        kind={rowActionKind}
+                        record={byId.get(item.id) as { id: string; is_active?: boolean }}
+                        onChanged={onRefresh ? () => onRefresh() : undefined}
+                      />
+                    )}
                     <Button
                       variant="outline"
                       size="sm"

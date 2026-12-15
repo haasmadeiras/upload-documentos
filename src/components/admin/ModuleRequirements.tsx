@@ -39,6 +39,8 @@ export interface ModuleRequirementsProps {
   supplierUserIds?: string[]
   /** Muda para recarregar os documentos ao voltar do formulário de upload. */
   refreshKey?: number
+  /** Quando true (cadastro inativo), as exigências deixam de ser cobradas. */
+  targetInactive?: boolean
   onBack: () => void
   /** Abre o formulário de upload do requisito (AdminDocumentUploadForm). */
   onAnexar: (def: DocumentDefinition) => void
@@ -64,6 +66,7 @@ export function ModuleRequirements({
   definitions,
   supplierUserIds,
   refreshKey = 0,
+  targetInactive = false,
   onBack,
   onAnexar,
 }: ModuleRequirementsProps) {
@@ -156,7 +159,7 @@ export function ModuleRequirements({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <Button
           variant="ghost"
           size="icon"
@@ -171,6 +174,11 @@ export function ModuleRequirements({
             Documentos exigidos para este cadastro e os já anexados, em um só lugar.
           </p>
         </div>
+        {targetInactive && (
+          <Badge variant="outline" className="ml-auto text-amber-600 border-amber-600/40">
+            Inativo — exigências suspensas
+          </Badge>
+        )}
       </div>
 
       {/* 1. Documentos exigidos, com obrigatoriedade e status do envio. */}
@@ -186,6 +194,7 @@ export function ModuleRequirements({
         )}
         {definitions.map((def) => {
           const doc = statuses[def.id]
+          if (targetInactive && !doc) return null
           return (
             <div key={def.id} className="rounded-lg border p-4">
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">

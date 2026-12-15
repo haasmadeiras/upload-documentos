@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T02:22:54.060Z",
+  "generatedAt": "2026-12-15T13:14:26.354Z",
   "collections": [
     {
       "name": "users",
@@ -381,8 +381,8 @@
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
-        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id",
-        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id"
+        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
+        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id"
       },
       "fields": [
         {
@@ -445,6 +445,12 @@
           "required": false,
           "system": false,
           "selectValues": ["Admin", "Colaborador", "Fornecedor"]
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX `idx_employees_forest` ON `employees` (forest_area)"]
@@ -456,8 +462,8 @@
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
-        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id",
-        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id"
+        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
+        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id"
       },
       "fields": [
         {
@@ -525,6 +531,12 @@
           "required": false,
           "system": false,
           "selectValues": ["Admin", "Colaborador", "Fornecedor"]
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -539,8 +551,8 @@
         "list": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "view": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
         "create": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || @request.body.user = @request.auth.id",
-        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id",
-        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || user = @request.auth.id"
+        "update": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id",
+        "delete": "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id"
       },
       "fields": [
         {
@@ -608,6 +620,12 @@
           "required": false,
           "system": false,
           "selectValues": ["Admin", "Colaborador", "Fornecedor"]
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
