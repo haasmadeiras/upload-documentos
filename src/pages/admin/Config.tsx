@@ -92,10 +92,11 @@ export default function AdminConfig() {
     loadData()
   })
 
-  if (!user?.isAdmin) {
+  const isStaff = user?.isAdmin === true || user?.role === 'Admin' || user?.role === 'Colaborador'
+  if (!isStaff) {
     return (
       <div className="p-8 text-center text-red-500">
-        Acesso negado. Apenas administradores podem acessar esta página.
+        Acesso negado. Apenas administradores e colaboradores podem acessar esta página.
       </div>
     )
   }

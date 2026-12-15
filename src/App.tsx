@@ -42,8 +42,8 @@ const App = () => (
             <Route path="/cadastro" element={<Register />} />
 
             <Route element={<Layout />}>
+              {/* Telas de gestão: Admin e Colaborador têm o mesmo acesso. */}
               <Route element={<ProtectedRoute adminOnly />}>
-                {/* Admin Routes */}
                 <Route path="/admin" element={<AdminDashboard />} />
                 <Route path="/admin/config" element={<AdminConfig />} />
                 <Route path="/admin/suppliers" element={<AdminSuppliers />} />
@@ -52,7 +52,6 @@ const App = () => (
                 <Route path="/admin/contracts" element={<AdminContracts />} />
                 <Route path="/admin/forests" element={<AdminForests />} />
                 <Route path="/admin/users" element={<AdminUsers />} />
-                <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
                 <Route path="/admin/employees/:id" element={<PortalEmployeeDetails />} />
                 <Route
                   path="/admin/documents/category/:categoryId"
@@ -62,6 +61,11 @@ const App = () => (
                 <Route path="/admin/documents/expiring" element={<AdminExpiringDocuments />} />
                 <Route path="/admin/compliance" element={<AdminCompliance />} />
                 <Route path="/admin/upload-documentos" element={<AdminUploadDocuments />} />
+              </Route>
+
+              {/* Logs/auditoria: exclusivo do Admin. */}
+              <Route element={<ProtectedRoute auditOnly />}>
+                <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
               </Route>
 
               <Route element={<ProtectedRoute />}>

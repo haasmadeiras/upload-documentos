@@ -132,9 +132,9 @@ export default function AdminUsers() {
 
   const isMaster = user?.isAdmin === true || user?.role === 'Admin'
   const isColaborador = user?.role === 'Colaborador'
+  // Admin e Colaborador têm as mesmas permissões de gestão (exceto logs/auditoria).
   const canManageUsers = isMaster || isColaborador
-  // Apenas Admin pode excluir usuários (Colaborador/Fornecedor não veem o botão).
-  const canDeleteUsers = isMaster
+  const canDeleteUsers = canManageUsers
 
   useEffect(() => {
     if (isAuthenticated && !canManageUsers) {
@@ -437,14 +437,13 @@ export default function AdminUsers() {
   if (!canManageUsers) return null
 
   const isUserAdmin = (u: User) => u.isAdmin === true || u.role === 'Admin'
-  // Regras de exclusão: só Admin vê o botão; nunca na própria linha;
-  // nunca o último Admin restante.
+  // Regras de exclusão: Admin e Colaborador têm as mesmas permissões;
+  // nunca na própria linha; nunca o último Admin restante.
   const canDeleteUserRow = (u: User) =>
     canDeleteUsers && u.id !== user?.id && !(isUserAdmin(u) && adminCount <= 1)
   const canEditOrDelete = (u: User) => {
-    if (isMaster) return u.role === 'Colaborador' || u.role === 'Fornecedor' || u.id === user?.id
-    if (isColaborador) return u.role === 'Fornecedor'
-    return false
+    if (!canManageUsers) return false
+    return u.role === 'Colaborador' || u.role === 'Fornecedor' || u.id === user?.id
   }
 
   return (

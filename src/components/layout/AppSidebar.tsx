@@ -44,10 +44,11 @@ export function AppSidebar() {
   const { user, signOut } = useAuth()
   const [categories, setCategories] = useState<any[]>([])
 
-  const isMaster = user?.isAdmin === true || user?.role === 'Admin'
+  const isAdmin = user?.isAdmin === true || user?.role === 'Admin'
   const isColaborador = user?.role === 'Colaborador'
-  // UPLOAD DE DOCUMENTOS: visível apenas para os perfis Admin e Colaborador.
-  const canUploadDocuments = isMaster || isColaborador
+  // Admin e Colaborador veem os mesmos menus de gestão; Auditoria continua só para Admin.
+  const isStaff = isAdmin || isColaborador
+  const canUploadDocuments = isStaff
 
   useEffect(() => {
     pb.collection('document_categories')
@@ -109,7 +110,9 @@ export function AppSidebar() {
     { title: 'Funcionários', url: '/portal/employees', icon: Users },
   ]
 
-  const items = isMaster ? masterItems : stakeholderItems
+  const items = isStaff
+    ? masterItems.filter((item) => isAdmin || item.title !== 'Auditoria')
+    : stakeholderItems
 
   return (
     <Sidebar variant="inset" className="border-r shadow-sm">
@@ -121,7 +124,7 @@ export function AppSidebar() {
         />
         <div className="flex flex-col gap-0.5 leading-none text-center mt-1">
           <span className="text-xs font-medium text-muted-foreground">
-            {isMaster ? 'Gestão Corporativa' : 'Portal do Fornecedor'}
+            {isStaff ? 'Gestão Corporativa' : 'Portal do Fornecedor'}
           </span>
         </div>
       </SidebarHeader>

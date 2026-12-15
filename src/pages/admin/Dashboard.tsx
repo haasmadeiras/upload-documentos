@@ -17,8 +17,11 @@ import pb from '@/lib/pocketbase/client'
 import { useRealtime } from '@/hooks/use-realtime'
 import { isPendingDoc, isExpiringSoon } from '@/lib/docFilters'
 import { getDocuments } from '@/services/documents'
+import { useAuth } from '@/hooks/use-auth'
 
 export default function Dashboard() {
+  const { user } = useAuth()
+  const isAdmin = user?.isAdmin === true || user?.role === 'Admin'
   const [metrics, setMetrics] = useState({
     suppliers: 0,
     collaborators: 0,
@@ -64,22 +67,33 @@ export default function Dashboard() {
     }
   }, [])
 
+  // Logs de auditoria: apenas Admin carrega/consulta (coleção restrita).
   const loadActivities = useCallback(async () => {
     try {
-      const [docs, logs] = await Promise.all([
-        pb.collection('documents').getList(1, 5, { sort: '-created', expand: 'user,supplier' }),
-        pb
-          .collection('audit_logs')
-          .getList(1, 5, { sort: '-created', expand: 'admin_user,target_user' }),
-      ])
+      const docs = await pb
+        .collection('documents')
+        .getList(1, 5, { sort: '-created', expand: 'user,supplier' })
       setRecentDocs(docs.items || [])
-      setRecentLogs(logs.items || [])
     } catch (error) {
       console.error('Error loading activities', error)
       setRecentDocs([])
+    }
+
+    if (!isAdmin) {
+      setRecentLogs([])
+      return
+    }
+
+    try {
+      const logs = await pb
+        .collection('audit_logs')
+        .getList(1, 5, { sort: '-created', expand: 'admin_user,target_user' })
+      setRecentLogs(logs.items || [])
+    } catch (error) {
+      console.error('Error loading audit logs', error)
       setRecentLogs([])
     }
-  }, [])
+  }, [isAdmin])
 
   const loadData = useCallback(async () => {
     setIsLoading(true)
@@ -105,7 +119,7 @@ export default function Dashboard() {
     loadActivities()
   })
   useRealtime('audit_logs', () => {
-    loadActivities()
+    if (isAdmin) loadActivities()
   })
 
   const getStatusBadge = (status: string) => {
@@ -276,11 +290,13 @@ export default function Dashboard() {
         <Card className="border-border/50 shadow-sm bg-white flex flex-col">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Logs de Auditoria</CardTitle>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/admin/audit-logs">
-                Ver Todos <ArrowRight className="ml-2 w-4 h-4" />
-              </Link>
-            </Button>
+            {isAdmin && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/admin/audit-logs">
+                  Ver Todos <ArrowRight className="ml-2 w-4 h-4" />
+                </Link>
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="flex-1">
             {recentLogs.length === 0 ? (

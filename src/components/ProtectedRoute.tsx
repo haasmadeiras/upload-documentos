@@ -1,7 +1,13 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 
-export function ProtectedRoute({ adminOnly = false }: { adminOnly?: boolean }) {
+export function ProtectedRoute({
+  adminOnly = false,
+  auditOnly = false,
+}: {
+  adminOnly?: boolean
+  auditOnly?: boolean
+}) {
   const { user, isAuthenticated, loading } = useAuth()
   const location = useLocation()
 
@@ -20,12 +26,17 @@ export function ProtectedRoute({ adminOnly = false }: { adminOnly?: boolean }) {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  if (adminOnly) {
-    const isAdminOrColab =
-      user.isAdmin === true || user.role === 'Admin' || user.role === 'Colaborador'
-    if (!isAdminOrColab) {
-      return <Navigate to="/login" replace />
-    }
+  // adminOnly: Admin e Colaborador acessam as telas de gestão; Fornecedor não.
+  // auditOnly: apenas Admin (logs/auditoria).
+  const isStaff = user.isAdmin === true || user.role === 'Admin' || user.role === 'Colaborador'
+  const isAdmin = user.isAdmin === true || user.role === 'Admin'
+
+  if (adminOnly && !isStaff) {
+    return <Navigate to="/login" replace />
+  }
+
+  if (auditOnly && !isAdmin) {
+    return <Navigate to="/admin" replace />
   }
 
   return <Outlet />
