@@ -20,6 +20,7 @@ import {
   Maximize,
   CheckCircle2,
   X,
+  Clock,
 } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 
@@ -47,6 +48,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
 import pb from '@/lib/pocketbase/client'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
@@ -231,6 +233,50 @@ function FileViewer({ doc }: { doc: any }) {
   )
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Converte a data (com 'T' ou espaço, formato PocketBase) em Date válida ou null. */
+function parseExpiry(value?: string | null): Date | null {
+  if (!value) return null
+  const d = new Date(String(value).replace(' ', 'T'))
+  return isNaN(d.getTime()) ? null : d
+}
+
+/** Célula de vencimento: data formatada + destaque quando vencido/próximo. */
+function ExpiryCell({ date }: { date?: string | null }) {
+  const d = parseExpiry(date)
+  if (!d) return <span className="text-muted-foreground">Sem vencimento</span>
+
+  const label = d.toLocaleDateString('pt-BR')
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const diffDays = Math.round((day.getTime() - today.getTime()) / DAY_MS)
+
+  if (diffDays < 0) {
+    return (
+      <Badge
+        variant="outline"
+        className="bg-orange-50 text-orange-600 border-orange-200 gap-1.5 font-medium"
+      >
+        <AlertTriangle className="w-3.5 h-3.5" aria-hidden /> {label} (vencido)
+      </Badge>
+    )
+  }
+  if (diffDays <= 30) {
+    return (
+      <Badge
+        variant="outline"
+        className="bg-amber-50 text-amber-600 border-amber-200 gap-1.5 font-medium"
+      >
+        <Clock className="w-3.5 h-3.5" aria-hidden /> {label}{' '}
+        {diffDays === 0 ? '(vence hoje)' : `(vence em ${diffDays} dia${diffDays === 1 ? '' : 's'})`}
+      </Badge>
+    )
+  }
+  return <span className="text-sm font-medium">{label}</span>
+}
+
 export default function AdminCategoryDocuments() {
   const { categoryId } = useParams()
   const { user } = useAuth()
@@ -292,9 +338,10 @@ export default function AdminCategoryDocuments() {
     if (selectedDoc) {
       setRejectionReason(selectedDoc.rejection_reason || '')
       setSelectedStatus(selectedDoc.status || 'Pending')
-      setExpirationDate(
-        selectedDoc.expiration_date ? selectedDoc.expiration_date.split('T')[0] : '',
-      )
+      // A data do PocketBase pode vir com espaço ("2027-12-31 12:00:00.000Z"):
+      // normaliza para 'T' antes de extrair o AAAA-MM-DD do input de data.
+      const rawExp = selectedDoc.expiration_date || ''
+      setExpirationDate(rawExp ? String(rawExp).replace(' ', 'T').split('T')[0] : '')
       const ex = selectedDoc.analysis_log?.extracted || {}
       setManualData({
         cnpj: ex.cnpj || '',
@@ -492,20 +539,21 @@ export default function AdminCategoryDocuments() {
               <TableHead>Fornecedor</TableHead>
               <TableHead>Área Florestal</TableHead>
               <TableHead>Data de Envio</TableHead>
+              <TableHead>Vencimento</TableHead>
               <TableHead className="w-[180px] text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-8">
+                <TableCell colSpan={8} className="text-center py-8">
                   Carregando...
                 </TableCell>
               </TableRow>
             )}
             {!loading && filteredDocs.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-8">
+                <TableCell colSpan={8} className="text-center py-8">
                   Nenhum registro encontrado
                 </TableCell>
               </TableRow>
@@ -533,6 +581,9 @@ export default function AdminCategoryDocuments() {
                 </TableCell>
                 <TableCell>{doc.expand?.forest_area?.name || '-'}</TableCell>
                 <TableCell>{new Date(doc.created).toLocaleDateString()}</TableCell>
+                <TableCell>
+                  <ExpiryCell date={doc.expiration_date} />
+                </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-2">
                     {canReview && (
@@ -716,6 +767,20 @@ export default function AdminCategoryDocuments() {
                   </div>
 
                   <div>
+                    <h4 className="text-sm text-muted-foreground mb-1">Vencimento Registrado</h4>
+                    {selectedDoc?.expiration_date ? (
+                      <p className="text-sm font-medium">
+                        {parseExpiry(selectedDoc.expiration_date)?.toLocaleDateString('pt-BR') ||
+                          '-'}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground italic">
+                        Nenhum vencimento vinculado no envio
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
                     <h4 className="text-sm text-muted-foreground mb-1">Fornecedor Responsável</h4>
                     <p className="text-sm font-bold uppercase">
                       {selectedDoc?.expand?.supplier?.legal_name ||
@@ -747,13 +812,18 @@ export default function AdminCategoryDocuments() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Data de Validade (Opcional)</Label>
+                    <Label htmlFor="review-expiration">Data de Validade (Opcional)</Label>
                     <Input
+                      id="review-expiration"
                       type="date"
                       value={expirationDate}
                       onChange={(e) => setExpirationDate(e.target.value)}
                       className="h-10"
                     />
+                    <p className="text-xs text-muted-foreground">
+                      Preenchido com o vencimento registrado no envio. Deixe vazio se o documento
+                      não tem validade.
+                    </p>
                   </div>
                 </div>
 
