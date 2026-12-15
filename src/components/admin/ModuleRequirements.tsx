@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, FileText, Loader2, Paperclip } from 'lucide-react'
+import { ArrowLeft, FileText, Loader2, Paperclip, RefreshCw } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import type { DocumentDefinition } from '@/services/document_definitions'
 import { useRealtime } from '@/hooks/use-realtime'
 import { AttachedDocsList } from '@/components/admin/AttachedDocsList'
+import { StatusBadge } from '@/components/StatusBadge'
 
 /** Campos de vínculo no `documents` por tipo de módulo. */
 const TARGET_FIELD: Record<string, string> = {
@@ -43,12 +44,12 @@ export interface ModuleRequirementsProps {
   onAnexar: (def: DocumentDefinition) => void
 }
 
-/** Status do documento existente → variante do badge. */
-function statusVariant(status: string): 'default' | 'secondary' | 'destructive' | 'outline' {
-  if (status === 'Approved') return 'default'
-  if (status === 'Rejected' || status === 'Vencido') return 'destructive'
-  if (status === 'Pending' || status === 'Aguardando Aprovação') return 'secondary'
-  return 'outline'
+/** Data de vencimento formatada (dd/MM/aaaa) ou vazio. */
+function formatExpiration(date?: string): string {
+  if (!date) return ''
+  const d = new Date(date)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('pt-BR', { timeZone: 'UTC' })
 }
 
 /**
@@ -79,7 +80,10 @@ export function ModuleRequirements({
   /**
    * Escopo dos documentos já anexados deste módulo:
    * - Empresa (Fornecedor): documentos do grupo corporativo (user in ids)
-   *   nas categorias do módulo — o portal não preenche `supplier`.
+   *   nas categorias do módulo — o portal não preenche `supplier` — MAIS
+   *   `supplier = targetId`: anexos feitos pelo Admin/Colaborador nesta tela
+   *   gravam o cadastro `suppliers` em `supplier` (e `user` = o próprio Admin),
+   *   que não bate com o grupo de usuários.
    * - Demais módulos: tudo vinculado ao cadastro pelo campo específico.
    */
   const scopeFilter = useMemo(() => {
@@ -87,15 +91,19 @@ export function ModuleRequirements({
     const defsFilter = definitionIds.map((id) => `definition = "${id}"`).join(' || ')
     if (moduleKey === 'supplier') {
       const ids = supplierUserIds && supplierUserIds.length > 0 ? supplierUserIds : []
-      // Sem usuários resolvidos para o grupo, não filtra por `user` (o id do
-      // alvo é do cadastro `suppliers`, não de `users`) nem por definição —
-      // senão o painel esconde documentos que a outra tela exibe. Mostra os
-      // anexados no campo específico do módulo.
-      if (ids.length === 0) return `supplier = "${targetId}"`
-      const userIds = ids.map((id) => `user = "${id}"`).join(' || ')
-      return definitionIds.length > 0
-        ? `(${userIds}) && (${defsFilter} || definition = '')`
-        : `(${userIds}) && definition = ''`
+      // Donos possíveis do documento: o cadastro do fornecedor (anexo pelo
+      // Admin) OU qualquer usuário do grupo corporativo (anexo pelo portal).
+      const ownerClauses = [`supplier = "${targetId}"`]
+      if (ids.length > 0) {
+        const userIds = ids.map((id) => `user = "${id}"`).join(' || ')
+        ownerClauses.push(`(${userIds})`)
+      }
+      // Sem definições no módulo, mostra tudo (comportamento anterior);
+      // senão, limita às categorias do módulo + documentos sem definição.
+      const categoryClause = definitionIds.length > 0 ? `(${defsFilter} || definition = '')` : ''
+      return categoryClause
+        ? `(${ownerClauses.join(' || ')}) && ${categoryClause}`
+        : `(${ownerClauses.join(' || ')})`
     }
     return `${targetField} = "${targetId}"`
   }, [moduleKey, targetField, targetId, definitions, supplierUserIds])
@@ -111,9 +119,11 @@ export function ModuleRequirements({
         })
         if (cancelled) return
         const map: Record<string, ExistingDoc> = {}
+        const defSet = new Set(definitions.map((d) => d.id))
         for (const doc of docs) {
           const defId = (doc as { definition?: string }).definition
-          if (defId && !map[defId]) map[defId] = doc as unknown as ExistingDoc
+          // Só requisitos DESTE módulo marcam o estado do requisito.
+          if (defId && defSet.has(defId) && !map[defId]) map[defId] = doc as unknown as ExistingDoc
         }
         if (!cancelled) {
           setStatuses(map)
@@ -189,25 +199,40 @@ export function ModuleRequirements({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {doc && (
-                    <Badge variant={statusVariant(doc.status)}>
-                      {doc.status}
-                      {doc.expiration_date
-                        ? ` • ${new Date(doc.expiration_date).toLocaleDateString('pt-BR', {
-                            timeZone: 'UTC',
-                          })}`
-                        : ''}
-                    </Badge>
+                    <>
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-xs text-muted-foreground">Já anexado</span>
+                        <StatusBadge status={doc.status} />
+                        {formatExpiration(doc.expiration_date) && (
+                          <Badge variant="outline" className="font-normal">
+                            Vcto: {formatExpiration(doc.expiration_date)}
+                          </Badge>
+                        )}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-2"
+                        aria-label={`Substituir ${def.name}`}
+                        onClick={() => onAnexar(def)}
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        Substituir
+                      </Button>
+                    </>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="gap-2"
-                    aria-label={`Anexar ${def.name}`}
-                    onClick={() => onAnexar(def)}
-                  >
-                    <FileText className="w-4 h-4" />
-                    Anexar
-                  </Button>
+                  {!doc && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-2"
+                      aria-label={`Anexar ${def.name}`}
+                      onClick={() => onAnexar(def)}
+                    >
+                      <FileText className="w-4 h-4" />
+                      Anexar
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

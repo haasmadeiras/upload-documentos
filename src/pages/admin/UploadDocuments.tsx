@@ -165,6 +165,7 @@ export default function AdminUploadDocuments() {
           id: selectedModule.targetId,
           label: selectedModule.label,
         }}
+        supplierUserIds={groupUserIds}
         onBack={() => setSelectedDefinition(null)}
       />
     )

@@ -52,6 +52,12 @@ interface PendingReview {
 interface AdminDocumentUploadFormProps {
   definition: any
   target: { tab: string; id: string; label: string }
+  /**
+   * Ids de usuário do grupo corporativo (módulo Empresa/Fornecedor). Documentos
+   * anexados pelo portal ficam só com `user` (sem `supplier`) — sem isso aqui,
+   * o "Substituir" não encontraria o documento e criaria uma duplicata.
+   */
+  supplierUserIds?: string[]
   onBack: () => void
 }
 
@@ -76,6 +82,7 @@ const TARGET_FIELDS = Object.values(TARGET_FIELD)
 export function AdminDocumentUploadForm({
   definition,
   target,
+  supplierUserIds,
   onBack,
 }: AdminDocumentUploadFormProps) {
   const { user } = useAuth()
@@ -142,8 +149,12 @@ export function AdminDocumentUploadForm({
       // O documento pode estar vinculado a qualquer tipo de cadastro
       // (fornecedor, colaborador, veículo, contrato ou área florestal).
       const targetFilter = TARGET_FIELDS.map((f) => `${f} = "${target.id}"`).join(' || ')
+      // No módulo Empresa, documento anexado pelo portal pode estar só com
+      // `user` (grupo corporativo) — também é dono do requisito.
+      const userClauses = (supplierUserIds || []).map((id) => `user = "${id}"`).join(' || ')
+      const ownerFilter = userClauses ? `(${targetFilter} || ${userClauses})` : targetFilter
       const docs = await pb.collection('documents').getFullList({
-        filter: `(${targetFilter}) && definition = "${definition.id}"`,
+        filter: `(${ownerFilter}) && definition = "${definition.id}"`,
         sort: '-created',
         limit: 1,
         requestKey: null,
