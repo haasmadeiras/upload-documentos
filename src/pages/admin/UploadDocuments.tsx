@@ -217,7 +217,7 @@ export default function AdminUploadDocuments() {
           <UploadCloud className="w-6 h-6 text-primary" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">UPLOAD DE DOCUMENTOS</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Upload de Documentos</h1>
           <p className="text-muted-foreground">
             Selecione um fornecedor para anexar os documentos de cada módulo/área dele — o mesmo
             fluxo de validação por IA do portal.

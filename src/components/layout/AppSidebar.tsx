@@ -89,13 +89,13 @@ export function AppSidebar() {
     { title: 'Contratados', url: '/admin/contracts', icon: Briefcase },
     { title: 'Florestas', url: '/admin/forests', icon: TreePine },
     ...(canUploadDocuments
-      ? [{ title: 'UPLOAD DE DOCUMENTOS', url: '/admin/upload-documentos', icon: UploadCloud }]
+      ? [{ title: 'Upload de Documentos', url: '/admin/upload-documentos', icon: UploadCloud }]
       : []),
   ]
 
   const stakeholderItems = [
     ...(canUploadDocuments
-      ? [{ title: 'UPLOAD DE DOCUMENTOS', url: '/admin/upload-documentos', icon: UploadCloud }]
+      ? [{ title: 'Upload de Documentos', url: '/admin/upload-documentos', icon: UploadCloud }]
       : []),
     { title: 'Meu Painel', url: '/portal', icon: LayoutDashboard },
     {
