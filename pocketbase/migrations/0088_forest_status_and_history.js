@@ -17,16 +17,21 @@ migrate(
         }),
       )
     }
+    // Regras: leitura igual às demais entidades de cadastro (Admin/Colaborador
+    // também pelo dono); edição por Admin/Colaborador. O fornecedor do portal
+    // cria/edita a própria floresta pela regra `user = @request.auth.id`,
+    // preservada no update e no create.
     forest.listRule =
       forest.viewRule =
       forest.updateRule =
-      forest.deleteRule =
         "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id"
     forest.createRule =
+      "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador' || user = @request.auth.id"
+    forest.deleteRule =
       "@request.auth.isAdmin = true || @request.auth.role = 'Admin' || @request.auth.role = 'Colaborador'"
     app.save(forest)
 
-    // Backfill idempotente: ATIVA só onde o status não existe ainda.
+    // Backfill idempotente: preenche só onde o status ainda não existe.
     app
       .db()
       .newQuery(
@@ -34,8 +39,16 @@ migrate(
       )
       .execute()
 
-    if (!app.findCollectionByNameOrId('forest_status_history')) {
-      const history = new Collection({
+    // findCollectionByNameOrId LANÇA quando a coleção não existe
+    // ("sql: no rows in result set") — nunca testar existência com if (!find...).
+    let history = null
+    try {
+      history = app.findCollectionByNameOrId('forest_status_history')
+    } catch (_) {
+      history = null
+    }
+    if (!history) {
+      history = new Collection({
         name: 'forest_status_history',
         type: 'base',
         listRule:
@@ -79,10 +92,8 @@ migrate(
         ],
       })
       app.save(history)
-      app
-        .db()
-        .newQuery('CREATE INDEX idx_forest_history_forest ON forest_status_history (forest)')
-        .execute()
+      history.addIndex('idx_forest_history_forest', false, 'forest', '')
+      app.save(history)
     }
   },
   (app) => {
@@ -91,8 +102,10 @@ migrate(
       forest.fields.removeByName('status')
       app.save(forest)
     }
-    if (app.findCollectionByNameOrId('forest_status_history')) {
+    try {
       app.delete(app.findCollectionByNameOrId('forest_status_history'))
+    } catch (_) {
+      // já não existe
     }
   },
 )

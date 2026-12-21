@@ -585,15 +585,18 @@ export default function AdminCategoryDocuments() {
                     const faId = doc.forest_area
                     if (!faId) return <span className="text-muted-foreground">-</span>
                     const fa = forestAreas.find((f) => f.id === faId)
-                    return (
-                      <div className="flex items-center gap-2">
-                        <span className="whitespace-nowrap">
-                          {fa?.name || doc.expand?.forest_area?.name || '-'}
-                        </span>
-                        {fa && (
-                          <Badge variant={statusVariantFor(fa.status)}>{fa.status || '—'}</Badge>
-                        )}
-                      </div>
+                    return fa?.name || doc.expand?.forest_area?.name || '-'
+                  })()}
+                </TableCell>
+                <TableCell>
+                  {(() => {
+                    const faId = doc.forest_area
+                    if (!faId) return <span className="text-muted-foreground">-</span>
+                    const fa = forestAreas.find((f) => f.id === faId)
+                    return fa ? (
+                      <Badge variant={statusVariantFor(fa.status)}>{fa.status || '—'}</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
                     )
                   })()}
                 </TableCell>

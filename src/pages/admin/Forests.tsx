@@ -36,6 +36,7 @@ import {
   FOREST_STATUS_OPTIONS,
   statusVariantFor,
   ForestArea,
+  ForestStatus,
   ForestStatusHistory,
 } from '@/services/forest_areas'
 import { toast } from 'sonner'
@@ -114,11 +115,16 @@ export default function AdminForests() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [historyForest, setHistoryForest] = useState<ForestArea | null>(null)
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string
+    registration_number: string
+    location: string
+    status: ForestStatus
+  }>({
     name: '',
     registration_number: '',
     location: '',
-    status: 'ATIVA' as string,
+    status: 'ATIVA',
   })
 
   const load = async () => {
@@ -149,7 +155,12 @@ export default function AdminForests() {
       })
     } else {
       setEditingId(null)
-      setFormData({ name: '', registration_number: '', location: '', status: 'ATIVA' })
+      setFormData({
+        name: '',
+        registration_number: '',
+        location: '',
+        status: 'ATIVA' as ForestStatus,
+      })
     }
     setIsDialogOpen(true)
   }
@@ -285,7 +296,7 @@ export default function AdminForests() {
               <Label>Status</Label>
               <Select
                 value={formData.status}
-                onValueChange={(v) => setFormData({ ...formData, status: v })}
+                onValueChange={(v) => setFormData({ ...formData, status: v as ForestStatus })}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Selecione o status" />
