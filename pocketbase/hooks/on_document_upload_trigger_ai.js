@@ -22,16 +22,16 @@ onRecordAfterCreateSuccess((e) => {
       expectedModel: '',
     }
     try {
+      // Prioridade ao ALVO ESPECÍFICO do anexo (Colaborador/Veículo): o campo
+      // `supplier` agora é sempre gravado com o cadastro do fornecedor
+      // responsável (mesmo em documentos de colaboradores/veículos), então não
+      // pode vir antes — senão o documento do colaborador seria validado com o
+      // CNPJ do fornecedor.
       var supplierId = e.record.getString('supplier')
       var employeeId = e.record.getString('employee')
       var vehicleId = e.record.getString('vehicle')
       var userId = e.record.getString('user')
-      if (supplierId) {
-        var s = $app.findRecordById('suppliers', supplierId)
-        ctx.type = 'Fornecedor'
-        ctx.expectedTaxId = s.getString('tax_id')
-        ctx.expectedName = s.getString('legal_name') || s.getString('name')
-      } else if (employeeId) {
+      if (employeeId) {
         var emp = $app.findRecordById('employees', employeeId)
         ctx.type = 'Colaborador'
         ctx.expectedTaxId = emp.getString('tax_id')
@@ -41,6 +41,11 @@ onRecordAfterCreateSuccess((e) => {
         ctx.type = 'Veiculo'
         ctx.expectedPlate = v.getString('plate')
         ctx.expectedModel = v.getString('model')
+      } else if (supplierId) {
+        var s = $app.findRecordById('suppliers', supplierId)
+        ctx.type = 'Fornecedor'
+        ctx.expectedTaxId = s.getString('tax_id')
+        ctx.expectedName = s.getString('legal_name') || s.getString('name')
       } else if (userId) {
         var u = $app.findRecordById('users', userId)
         ctx.type = 'Usuario'

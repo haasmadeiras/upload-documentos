@@ -65,6 +65,14 @@ interface AdminDocumentUploadFormProps {
    * anexados pelo portal ficam só com `user` (sem `supplier`) — sem isso aqui,
    * o "Substituir" não encontraria o documento e criaria uma duplicata.
    */
+  /**
+   * Id do cadastro de `suppliers` selecionado no passo 1. É SEMPRE gravado no
+   * campo `supplier` do documento (fornecedor responsável), em todos os
+   * módulos — inclusive quando o alvo é funcionário, veículo, contrato ou
+   * área florestal — para que a coluna FORNECEDOR em Documentos por Categoria
+   * mostre o cadastro e não quem anexou o arquivo.
+   */
+  supplierId?: string
   supplierUserIds?: string[]
   onBack: () => void
 }
@@ -90,6 +98,7 @@ const TARGET_FIELDS = Object.values(TARGET_FIELD)
 export function AdminDocumentUploadForm({
   definition,
   target,
+  supplierId,
   supplierUserIds,
   onBack,
 }: AdminDocumentUploadFormProps) {
@@ -319,6 +328,11 @@ export function AdminDocumentUploadForm({
       formData.append('extracted_text', extraction.text)
       // Vínculo com o cadastro selecionado (fornecedor/colaborador/veículo/etc.).
       formData.append(TARGET_FIELD[target.tab], target.id)
+      // Fornecedor RESPONSÁVEL pelo documento: é sempre o cadastro selecionado
+      // no passo 1 de UPLOAD DE DOCUMENTOS — nunca quem anexou (o autor fica
+      // nos campos user/upload_by). Regra do projeto: `user` só recebe id de
+      // `users`; `supplier` só recebe id de `suppliers`.
+      if (supplierId) formData.append('supplier', supplierId)
       // Floresta escolhida (obrigatória para documentos de Floresta, exceto
       // quando o alvo já é a própria área florestal).
       if (isForestDoc && selectedForestId && target.tab !== 'forest') {

@@ -51,6 +51,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import pb from '@/lib/pocketbase/client'
 import { useRealtime } from '@/hooks/use-realtime'
+import { createSupplierOwnerCtx, supplierOwnerCell, useSupplierOwnerCtx } from '@/lib/supplierOwner'
 import { useAuth } from '@/hooks/use-auth'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -305,6 +306,8 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
   // Review Modal State
   const [selectedDoc, setSelectedDoc] = useState<any>(null)
   const [selectedStatus, setSelectedStatus] = useState<string>('')
+  /** Resolvedor do FORNECEDOR (cadastro > grupo corporativo/raiz do CNPJ > usuário). */
+  const owner = useSupplierOwnerCtx()
   const [rejectionReason, setRejectionReason] = useState('')
   const [expirationDate, setExpirationDate] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
@@ -416,7 +419,17 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
   }
 
   const filteredDocs = documents.filter((d) => {
-    const matchSupplier = selectedSupplier === 'all' || d.user === selectedSupplier
+    // Mesmo critério da coluna Fornecedor: o filtro casa pelo dono comercial
+    // resolvido (cadastro direto ou pela raiz de CNPJ do usuário do upload),
+    // não por quem anexou o arquivo.
+    const docSupplier = d.supplier || ''
+    let matchSupplier = selectedSupplier === 'all' || docSupplier === selectedSupplier
+    if (!matchSupplier && docSupplier === '' && selectedSupplier !== 'all') {
+      const label = supplierOwnerCell(d, owner)
+      const supplierName = owner.byId.get(selectedSupplier)
+      const name = supplierName ? supplierName.legal_name || supplierName.name : ''
+      matchSupplier = !!name && label === name
+    }
     const matchForest = selectedForest === 'all' || d.forest_area === selectedForest
     return matchSupplier && matchForest
   })
@@ -598,12 +611,7 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
                 <TableCell>
                   <StatusBadge status={doc.status} />
                 </TableCell>
-                <TableCell>
-                  {doc.expand?.supplier?.name ||
-                    doc.expand?.user?.name ||
-                    doc.expand?.user?.email ||
-                    '-'}
-                </TableCell>
+                <TableCell>{supplierOwnerCell(doc, owner)}</TableCell>
                 <TableCell>
                   {(() => {
                     const faId = doc.forest_area
@@ -827,11 +835,7 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
                   <div>
                     <h4 className="text-sm text-muted-foreground mb-1">Fornecedor Responsável</h4>
                     <p className="text-sm font-bold uppercase">
-                      {selectedDoc?.expand?.supplier?.legal_name ||
-                        selectedDoc?.expand?.supplier?.name ||
-                        selectedDoc?.expand?.user?.name ||
-                        selectedDoc?.expand?.user?.email ||
-                        '-'}
+                      {selectedDoc ? supplierOwnerCell(selectedDoc, owner) : '-'}
                     </p>
                   </div>
                 </div>

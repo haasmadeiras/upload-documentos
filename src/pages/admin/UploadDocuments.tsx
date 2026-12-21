@@ -23,6 +23,9 @@ import { Badge } from '@/components/ui/badge'
 import { History, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { EntityRowActions } from '@/components/admin/EntityRowActions'
 import { AdminDocumentUploadForm } from '@/components/admin/AdminDocumentUploadForm'
+// Passa o id do CADASTRO do fornecedor para o formulário: é ele que o
+// documento grava no campo `supplier` (fornecedor responsável), nunca o
+// usuário interno que anexou o arquivo (user/upload_by).
 import { EntityCreateDialogs } from '@/components/admin/EntityCreateDialogs'
 import { ModuleRequirements } from '@/components/admin/ModuleRequirements'
 import { getDocumentDefinitions } from '@/services/document_definitions'
@@ -233,6 +236,7 @@ export default function AdminUploadDocuments() {
           id: selectedModule.targetId,
           label: selectedModule.label,
         }}
+        supplierId={selectedSupplier.id}
         supplierUserIds={groupUserIds}
         onBack={() => setSelectedDefinition(null)}
       />
