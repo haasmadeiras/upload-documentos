@@ -612,7 +612,8 @@ export default function AdminUploadDocuments() {
                 (f) => f.name + (f.registration_number ? ` (${f.registration_number})` : ''),
                 (f) => f.status === 'INATIVA' || (f.is_active === false && !f.status),
               )}
-              statusOf={(f) => (f as ForestArea).status || ''}
+              records={forests as unknown as Record<string, any>[]}
+              statusOf={(f) => (f as ForestArea | undefined)?.status || ''}
               rowActions={(f) => (
                 <>
                   <Button
