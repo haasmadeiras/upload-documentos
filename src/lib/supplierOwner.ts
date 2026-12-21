@@ -77,8 +77,10 @@ export function useSupplierOwnerCtx() {
     load()
     const unsubscribe = pb
       .collection('suppliers')
-      .subscribe('*', load)
-      .catch(() => {})
+      .subscribe('*', () => {
+        load()
+      })
+      .catch(() => null)
     return () => {
       cancelled = true
       unsubscribe.then((unsub) => unsub?.()).catch(() => {})

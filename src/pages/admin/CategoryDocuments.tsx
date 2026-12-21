@@ -31,7 +31,13 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
-import { getForestAreas, statusVariantFor, ForestArea } from '@/services/forest_areas'
+import {
+  getForestAreas,
+  statusVariantFor,
+  ForestArea,
+  FOREST_STATUS_OPTIONS,
+  forestStatusLabel,
+} from '@/services/forest_areas'
 import {
   Table,
   TableBody,
@@ -295,6 +301,7 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
 
   const [selectedSupplier, setSelectedSupplier] = useState<string>('all')
   const [selectedForest, setSelectedForest] = useState<string>('all')
+  const [selectedForestStatus, setSelectedForestStatus] = useState<string>('all')
   const [loading, setLoading] = useState(true)
 
   // Batch actions state
@@ -431,7 +438,15 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
       matchSupplier = !!name && label === name
     }
     const matchForest = selectedForest === 'all' || d.forest_area === selectedForest
-    return matchSupplier && matchForest
+    // Status da fazenda: mesmo mecanismo da coluna "Status da Floresta" —
+    // o status da forest_area vinculada ao documento.
+    let matchForestStatus = selectedForestStatus === 'all'
+    if (!matchForestStatus) {
+      const faId = d.forest_area || ''
+      const fa = faId ? forestAreas.find((f) => f.id === faId) : undefined
+      matchForestStatus = !!fa && (fa.status || '') === selectedForestStatus
+    }
+    return matchSupplier && matchForest && matchForestStatus
   })
 
   const allSelected = filteredDocs.length > 0 && selectedDocs.length === filteredDocs.length
@@ -535,6 +550,23 @@ export default function AdminCategoryDocuments({ unified = false }: { unified?: 
                 {suppliers.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.name || s.email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-xs">Status da Fazenda</Label>
+            <Select value={selectedForestStatus} onValueChange={setSelectedForestStatus}>
+              <SelectTrigger className="w-[200px] bg-background">
+                <SelectValue placeholder="Todos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                {FOREST_STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {forestStatusLabel(s)}
                   </SelectItem>
                 ))}
               </SelectContent>
