@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { FileArchive } from 'lucide-react'
 import { ExportDocumentsDialog } from '@/components/admin/ExportDocumentsDialog'
 import {
@@ -54,6 +54,12 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Checkbox } from '@/components/ui/checkbox'
+import { getDocumentCategories, DocumentCategory } from '@/services/document_categories'
+import {
+  FOREST_UNIFIED_PATH,
+  FOREST_UNIFIED_TITLE,
+  isForestCategoryName,
+} from '@/lib/forestCategories'
 import {
   Dialog,
   DialogContent,
@@ -277,10 +283,12 @@ function ExpiryCell({ date }: { date?: string | null }) {
   return <span className="text-sm font-medium">{label}</span>
 }
 
-export default function AdminCategoryDocuments() {
+export default function AdminCategoryDocuments({ unified = false }: { unified?: boolean }) {
   const { categoryId } = useParams()
+  const location = useLocation()
   const { user } = useAuth()
   const [documents, setDocuments] = useState<any[]>([])
+  const [categories, setCategories] = useState<DocumentCategory[] | null>(null)
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [forestAreas, setForestAreas] = useState<ForestArea[]>([])
 
@@ -311,21 +319,29 @@ export default function AdminCategoryDocuments() {
 
   const loadData = useCallback(async () => {
     try {
-      const [docs, sup, forest] = await Promise.all([
+      const [docs, sup, forest, cats] = await Promise.all([
         getDocuments('', 'user,forest_area,definition,supplier'),
         pb.collection('users').getFullList({ filter: 'role="Fornecedor"' }),
         getForestAreas(),
+        getDocumentCategories(),
       ])
-      const categoryDocs = categoryId
-        ? docs.filter((d) => d.expand?.definition?.category === categoryId)
+      // Modo unificado: Floresta + Matrícula. Senão, apenas a categoria da rota.
+      const allowedCategoryIds = unified
+        ? cats.filter((c) => isForestCategoryName(c.name)).map((c) => c.id)
+        : categoryId
+          ? [categoryId]
+          : null
+      const categoryDocs = allowedCategoryIds
+        ? docs.filter((d) => allowedCategoryIds.includes(d.expand?.definition?.category as string))
         : docs
+      setCategories(cats)
       setDocuments(categoryDocs)
       setSuppliers(sup)
       setForestAreas(forest)
     } finally {
       setLoading(false)
     }
-  }, [categoryId])
+  }, [categoryId, unified])
 
   useEffect(() => {
     loadData()
@@ -471,11 +487,19 @@ export default function AdminCategoryDocuments() {
     }
   }
 
+  // Rotas antigas de uma categoria de floresta (Floresta ou Matrícula) vão para a página unificada.
+  const routedCategory = categories?.find((c) => c.id === categoryId)
+  if (!unified && routedCategory && isForestCategoryName(routedCategory.name)) {
+    return <Navigate to={`${FOREST_UNIFIED_PATH}${location.search}`} replace />
+  }
+
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Gestão de Documentos</h1>
+          <h1 className="text-3xl font-bold">
+            {unified ? FOREST_UNIFIED_TITLE : 'Gestão de Documentos'}
+          </h1>
           <p className="text-muted-foreground">Análise, aprovação e controle de requisitos</p>
         </div>
 

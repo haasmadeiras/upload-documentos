@@ -57,6 +57,10 @@ const App = () => (
                   path="/admin/documents/category/:categoryId"
                   element={<AdminCategoryDocuments />}
                 />
+                <Route
+                  path="/admin/documents/floresta-matricula"
+                  element={<AdminCategoryDocuments unified />}
+                />
                 <Route path="/admin/documents/pending" element={<AdminPendingDocuments />} />
                 <Route path="/admin/documents/expiring" element={<AdminExpiringDocuments />} />
                 <Route path="/admin/compliance" element={<AdminCompliance />} />

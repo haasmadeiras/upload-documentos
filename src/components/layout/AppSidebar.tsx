@@ -37,6 +37,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useAuth } from '@/hooks/use-auth'
 import logoUrl from '@/assets/image-bb79d.png'
+import {
+  FOREST_UNIFIED_PATH,
+  FOREST_UNIFIED_TITLE,
+  isForestCategoryName,
+} from '@/lib/forestCategories'
 
 export function AppSidebar() {
   const location = useLocation()
@@ -79,10 +84,18 @@ export function AppSidebar() {
     {
       title: 'Documentos por Categoria',
       icon: Folder,
-      subItems: categories.map((c) => ({
-        title: c.name,
-        url: `/admin/documents/category/${c.id}`,
-      })),
+      // Floresta e Matrícula viram uma única entrada, centralizada na página unificada.
+      subItems: [
+        ...categories
+          .filter((c) => !isForestCategoryName(c.name))
+          .map((c) => ({
+            title: c.name,
+            url: `/admin/documents/category/${c.id}`,
+          })),
+        ...(categories.some((c) => isForestCategoryName(c.name))
+          ? [{ title: FOREST_UNIFIED_TITLE, url: FOREST_UNIFIED_PATH }]
+          : []),
+      ].sort((a, b) => a.title.localeCompare(b.title)),
     },
     { title: 'Fornecedores', url: '/admin/suppliers', icon: Users },
     { title: 'Funcionários', url: '/admin/employees', icon: Users },
