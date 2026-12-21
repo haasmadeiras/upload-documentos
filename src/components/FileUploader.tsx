@@ -55,10 +55,15 @@ export function FileUploader({
     for (const type of acceptedTypes) {
       if (type.startsWith('.')) {
         if (extension === type) isValid = true
-      } else {
-        if (mime === type) isValid = true
+      } else if (type.endsWith('/*')) {
         // Handle generic mime types like image/*
-        if (type.endsWith('/*') && mime.startsWith(type.replace('/*', ''))) isValid = true
+        if (mime.startsWith(type.replace('/*', ''))) isValid = true
+      } else if (type.includes('/')) {
+        if (mime === type) isValid = true
+      } else {
+        // Token sem ponto ("pdf", "kml", "mp4"...) vindo das regras em
+        // Configurações: tratado como extensão aceita.
+        if (extension === `.${type}`) isValid = true
       }
     }
 

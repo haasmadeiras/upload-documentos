@@ -379,7 +379,20 @@ export default function AdminConfig() {
             <div className="space-y-2">
               <Label>Formatos Permitidos</Label>
               <div className="flex flex-wrap gap-4 mt-2">
-                {['PDF', 'JPG', 'PNG', 'XLS', 'XLSX', 'CSV'].map((format) => {
+                {[
+                  'PDF',
+                  'JPG',
+                  'PNG',
+                  'XLS',
+                  'XLSX',
+                  'CSV',
+                  'KML',
+                  'KMZ',
+                  'MP4',
+                  'MOV',
+                  'AVI',
+                  'WMV',
+                ].map((format) => {
                   const isChecked = formData.allowed_formats
                     .toLowerCase()
                     .split(',')
