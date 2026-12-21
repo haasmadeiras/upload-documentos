@@ -29,6 +29,7 @@ import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/hooks/use-auth'
 import { FileUploader } from '@/components/FileUploader'
 import { createDocument, updateDocument } from '@/services/documents'
+import type { ForestArea } from '@/services/forest_areas'
 import { extractDocumentText } from '@/lib/extractPdfText'
 import { useRealtime } from '@/hooks/use-realtime'
 import { extractFieldErrors, getErrorMessage } from '@/lib/pocketbase/errors'
@@ -48,6 +49,12 @@ export default function PortalUpload() {
   const [progressValue, setProgressValue] = useState(0)
   const [isReuploading, setIsReuploading] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  // Módulo Floresta: seleção da área florestal do próprio fornecedor é
+  // OBRIGATÓRIA antes de enviar (a lista mostra só as florestas dele).
+  const [forestOptions, setForestOptions] = useState<ForestArea[]>([])
+  const [forestLoading, setForestLoading] = useState(false)
+  const [selectedForestId, setSelectedForestId] = useState('')
+  const [forestTouched, setForestTouched] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const validatingRef = useRef(false)
   const resultShownRef = useRef<string | null>(null)
@@ -57,9 +64,46 @@ export default function PortalUpload() {
   const [customName, setCustomName] = useState('')
   const [customExpiration, setCustomExpiration] = useState('')
 
+  // Documento da categoria Floresta (a definição vem com a categoria expandida).
+  const definitionCategory = ((definition?.expand?.category?.name as string) || '')
+    .trim()
+    .toLowerCase()
+  const isForestDoc = definitionCategory.startsWith('floresta')
+
   useEffect(() => {
     validatingRef.current = validating
   }, [validating])
+
+  // Carrega as florestas vinculadas ao fornecedor (vínculo direto no cadastro
+  // ou pelo próprio usuário do portal). INATIVAS ficam de fora da lista.
+  useEffect(() => {
+    if (!user || !isForestDoc) return
+    let cancelled = false
+    setForestLoading(true)
+    ;(async () => {
+      try {
+        const filter = user.supplier
+          ? `(supplier = "${user.supplier}" || user = "${user.id}")`
+          : `user = "${user.id}"`
+        const list = await pb
+          .collection('forest_areas')
+          .getFullList({ filter, sort: 'name', requestKey: null })
+        if (!cancelled)
+          setForestOptions(
+            (list as unknown as ForestArea[]).filter(
+              (f) => f.status !== 'INATIVA' && f.is_active !== false,
+            ),
+          )
+      } catch (err) {
+        console.error('Erro ao carregar áreas florestais do fornecedor:', err)
+      } finally {
+        if (!cancelled) setForestLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id, user?.supplier, isForestDoc])
 
   useEffect(() => {
     if (!validating || !existingDoc) return
@@ -109,6 +153,9 @@ export default function PortalUpload() {
 
       if (docs.length > 0) {
         setExistingDoc(docs[0])
+        // Reenvio: mantém a floresta já vinculada ao documento.
+        setSelectedForestId(docs[0].forest_area || '')
+        setForestTouched(false)
         // Reenvio de OUTROS: pré-preenche o nome personalizado já salvo.
         // (isOutros do escopo estaria defasado aqui — usa o def recém-carregado.)
         const defIsOutros = ((def.name as string) || '').trim().toUpperCase() === 'OUTROS'
@@ -152,6 +199,8 @@ export default function PortalUpload() {
   useEffect(() => {
     setCustomName('')
     setCustomExpiration('')
+    setSelectedForestId('')
+    setForestTouched(false)
     loadData()
   }, [user, id])
 
@@ -161,6 +210,11 @@ export default function PortalUpload() {
 
   const handleSubmit = async () => {
     if (!file || !user || !definition) return
+    if (isForestDoc && !selectedForestId) {
+      setForestTouched(true)
+      toast.error('Selecione a área florestal antes de enviar o documento.')
+      return
+    }
 
     setSubmitting(true)
     setValidating(true)
@@ -179,6 +233,10 @@ export default function PortalUpload() {
       formData.append('extracted_text', extraction.text)
       if (user.supplier) {
         formData.append('supplier', user.supplier)
+      }
+      // Floresta escolhida: obrigatória para documentos do módulo Floresta.
+      if (isForestDoc && selectedForestId) {
+        formData.append('forest_area', selectedForestId)
       }
       // OUTROS: vencimento definido livremente pelo usuário.
       if (isOutros && customExpiration) {
@@ -505,6 +563,54 @@ export default function PortalUpload() {
               </div>
             )}
 
+            {isForestDoc && (
+              <div className="space-y-2 rounded-md border p-4">
+                <Label htmlFor="portal-forest-area-select">
+                  Área florestal <span className="text-destructive">*</span>
+                </Label>
+                {forestLoading ? (
+                  <p className="text-sm text-muted-foreground">
+                    Carregando florestas do fornecedor...
+                  </p>
+                ) : forestOptions.length === 0 ? (
+                  <p className="text-sm text-destructive">
+                    Nenhuma área florestal ativa vinculada ao seu cadastro. Solicite ao
+                    administrador o cadastro da floresta — florestas INATIVAS não aparecem nesta
+                    lista.
+                  </p>
+                ) : (
+                  <>
+                    <Select
+                      value={selectedForestId}
+                      onValueChange={(v) => {
+                        setSelectedForestId(v)
+                        setForestTouched(true)
+                      }}
+                    >
+                      <SelectTrigger
+                        id="portal-forest-area-select"
+                        aria-invalid={forestTouched && !selectedForestId}
+                      >
+                        <SelectValue placeholder="Selecione a floresta do documento" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {forestOptions.map((f) => (
+                          <SelectItem key={f.id} value={f.id}>
+                            {f.name}
+                            {f.registration_number ? ` (${f.registration_number})` : ''}
+                            {f.status && f.status !== 'ATIVA' ? ` — ${f.status}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Obrigatório: informe a qual floresta do fornecedor este documento se refere.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2">
               <label className="text-sm font-medium">Arquivo do Documento</label>
               <FileUploader
@@ -546,7 +652,13 @@ export default function PortalUpload() {
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={!file || submitting || validating || isPending}
+                  disabled={
+                    !file ||
+                    submitting ||
+                    validating ||
+                    isPending ||
+                    (isForestDoc && !selectedForestId)
+                  }
                   className="min-w-[140px]"
                 >
                   Enviar Documento

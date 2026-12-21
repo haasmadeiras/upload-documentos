@@ -25,10 +25,18 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/hooks/use-auth'
 import { FileUploader } from '@/components/FileUploader'
 import { createDocument, updateDocument } from '@/services/documents'
+import type { ForestArea } from '@/services/forest_areas'
 import { extractDocumentText } from '@/lib/extractPdfText'
 import { useRealtime } from '@/hooks/use-realtime'
 import { extractFieldErrors, getErrorMessage } from '@/lib/pocketbase/errors'
@@ -105,6 +113,62 @@ export function AdminDocumentUploadForm({
   const isOutros = ((definition?.name as string) || '').trim().toUpperCase() === 'OUTROS'
   const [customName, setCustomName] = useState('')
   const [customExpiration, setCustomExpiration] = useState('')
+
+  // Módulo Floresta: o documento precisa estar vinculado a uma área florestal
+  // do fornecedor. No módulo "Áreas Florestais" o alvo já é a floresta; nos
+  // demais (ex.: módulo Empresa com documento da categoria Floresta), a
+  // seleção passa a ser OBRIGATÓRIA antes do envio.
+  const definitionCategory = ((definition?.expand?.category?.name as string) || '')
+    .trim()
+    .toLowerCase()
+  const isForestDoc = definitionCategory.startsWith('floresta') || target.tab === 'forest'
+  const needsForestSelection = isForestDoc && target.tab !== 'forest'
+  const [forestOptions, setForestOptions] = useState<ForestArea[]>([])
+  const [forestLoading, setForestLoading] = useState(false)
+  const [selectedForestId, setSelectedForestId] = useState('')
+  const [forestTouched, setForestTouched] = useState(false)
+
+  useEffect(() => {
+    if (target.tab === 'forest') {
+      setSelectedForestId(target.id)
+    } else {
+      setSelectedForestId('')
+    }
+    setForestTouched(false)
+  }, [target.tab, target.id, definition?.id])
+
+  useEffect(() => {
+    if (!isForestDoc || target.tab === 'forest') return
+    let cancelled = false
+    setForestLoading(true)
+    ;(async () => {
+      try {
+        // Apenas as florestas do próprio fornecedor: vínculo direto
+        // (`supplier`) ou pelos usuários do grupo corporativo (`user`).
+        const userClauses = (supplierUserIds || []).map((id) => `user = "${id}"`).join(' || ')
+        const filter = `(supplier = "${target.id}"${userClauses ? ` || ${userClauses}` : ''})`
+        const list = await pb
+          .collection('forest_areas')
+          .getFullList({ filter, sort: 'name', requestKey: null })
+        if (!cancelled) setForestOptions(list as unknown as ForestArea[])
+      } catch (err) {
+        console.error('Erro ao carregar áreas florestais do fornecedor:', err)
+      } finally {
+        if (!cancelled) setForestLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isForestDoc, target.tab, target.id, definition?.id])
+
+  // Florestas INATIVAS ficam fora da lista (exceto quando o alvo já é ela,
+  // no módulo Áreas Florestais — nesse caso o cadastro foi escolhido na tela).
+  const selectableForests =
+    target.tab === 'forest'
+      ? forestOptions
+      : forestOptions.filter((f) => f.status !== 'INATIVA' && f.is_active !== false)
 
   useEffect(() => {
     validatingRef.current = validating
@@ -201,6 +265,8 @@ export function AdminDocumentUploadForm({
 
         setIsReuploading(false)
         setFile(null)
+        // Reenvio: mantém a floresta já vinculada ao documento.
+        if (isForestDoc && docs[0].forest_area) setSelectedForestId(docs[0].forest_area)
       } else {
         setExistingDoc(null)
         setValidating(false)
@@ -230,6 +296,11 @@ export function AdminDocumentUploadForm({
 
   const handleSubmit = async () => {
     if (!file || !user || !definition) return
+    if (needsForestSelection && !selectedForestId) {
+      setForestTouched(true)
+      toast.error('Selecione a área florestal antes de enviar o documento.')
+      return
+    }
 
     setSubmitting(true)
     setValidating(true)
@@ -248,6 +319,11 @@ export function AdminDocumentUploadForm({
       formData.append('extracted_text', extraction.text)
       // Vínculo com o cadastro selecionado (fornecedor/colaborador/veículo/etc.).
       formData.append(TARGET_FIELD[target.tab], target.id)
+      // Floresta escolhida (obrigatória para documentos de Floresta, exceto
+      // quando o alvo já é a própria área florestal).
+      if (isForestDoc && selectedForestId && target.tab !== 'forest') {
+        formData.append('forest_area', selectedForestId)
+      }
       // Origem do upload: documento importado por usuário Admin/Colaborador.
       formData.append('upload_origin', 'Admin')
       formData.append('upload_by', user.id)
@@ -599,6 +675,54 @@ export function AdminDocumentUploadForm({
               </div>
             )}
 
+            {isForestDoc && target.tab !== 'forest' && (
+              <div className="space-y-2 rounded-md border p-4">
+                <Label htmlFor="forest-area-select">
+                  Área florestal <span className="text-destructive">*</span>
+                </Label>
+                {forestLoading ? (
+                  <p className="text-sm text-muted-foreground">
+                    Carregando florestas do fornecedor...
+                  </p>
+                ) : selectableForests.length === 0 ? (
+                  <p className="text-sm text-destructive">
+                    Nenhuma área florestal disponível para este fornecedor. Cadastre a floresta no
+                    módulo &quot;Áreas Florestais&quot; antes de enviar o documento — florestas
+                    INATIVAS não aparecem nesta lista.
+                  </p>
+                ) : (
+                  <>
+                    <Select
+                      value={selectedForestId}
+                      onValueChange={(v) => {
+                        setSelectedForestId(v)
+                        setForestTouched(true)
+                      }}
+                    >
+                      <SelectTrigger
+                        id="forest-area-select"
+                        aria-invalid={forestTouched && !selectedForestId}
+                      >
+                        <SelectValue placeholder="Selecione a floresta do documento" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {selectableForests.map((f) => (
+                          <SelectItem key={f.id} value={f.id}>
+                            {f.name}
+                            {f.registration_number ? ` (${f.registration_number})` : ''}
+                            {f.status && f.status !== 'ATIVA' ? ` — ${f.status}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Obrigatório: informe a qual floresta do fornecedor este documento se refere.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+
             {definition.ai_validation_instructions && (
               <div className="p-3 bg-muted rounded-md text-sm">
                 <span className="font-medium text-foreground">Instruções de validação: </span>
@@ -649,7 +773,13 @@ export function AdminDocumentUploadForm({
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={!file || submitting || validating || isPending}
+                  disabled={
+                    !file ||
+                    submitting ||
+                    validating ||
+                    isPending ||
+                    (needsForestSelection === true && !selectedForestId)
+                  }
                   className="min-w-[140px]"
                 >
                   Enviar Documento
