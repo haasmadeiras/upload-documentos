@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Trash2, Pencil } from 'lucide-react'
+import { Plus, Trash2, Pencil, History } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -15,29 +15,110 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Badge } from '@/components/ui/badge'
 import {
   getForestAreas,
   createForestArea,
   updateForestArea,
   deleteForestArea,
+  getForestStatusHistory,
+  FOREST_STATUS_OPTIONS,
+  statusVariantFor,
   ForestArea,
+  ForestStatusHistory,
 } from '@/services/forest_areas'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
+import { useRealtime } from '@/hooks/use-realtime'
+
+const STATUS_LABEL: Record<string, string> = {
+  ATIVA: 'ATIVA',
+  INATIVA: 'INATIVA',
+  'EM HOMOLOGAÇÃO': 'EM HOMOLOGAÇÃO',
+}
+
+function ForestHistoryDialog({
+  forest,
+  onOpenChange,
+}: {
+  forest: ForestArea | null
+  onOpenChange: (open: boolean) => void
+}) {
+  const [history, setHistory] = useState<ForestStatusHistory[]>([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!forest) return
+    setLoading(true)
+    getForestStatusHistory(forest.id)
+      .then(setHistory)
+      .catch(() => toast.error('Erro ao carregar histórico de status'))
+      .finally(() => setLoading(false))
+  }, [forest])
+
+  return (
+    <Dialog open={!!forest} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Histórico de Status — {forest?.name}</DialogTitle>
+          <DialogDescription>
+            Alterações de status registradas para esta área florestal.
+          </DialogDescription>
+        </DialogHeader>
+        {loading ? (
+          <p className="py-4 text-sm text-muted-foreground">Carregando…</p>
+        ) : history.length === 0 ? (
+          <p className="py-4 text-sm text-muted-foreground">
+            Nenhuma alteração de status registrada.
+          </p>
+        ) : (
+          <ol className="space-y-3 py-2 max-h-72 overflow-y-auto">
+            {history.map((h) => (
+              <li key={h.id} className="flex items-start gap-3 text-sm">
+                <span className="mt-1 h-2 w-2 rounded-full bg-primary shrink-0" />
+                <div>
+                  <p className="font-medium">
+                    {h.from_status ? STATUS_LABEL[h.from_status] || h.from_status : '—'}
+                    {' → '}
+                    {STATUS_LABEL[h.to_status] || h.to_status}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(h.created.replace(' ', 'T')).toLocaleString('pt-BR')}
+                    {h.expand?.changed_by?.name ? ` · por ${h.expand.changed_by.name}` : ''}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 export default function AdminForests() {
   const [forests, setForests] = useState<ForestArea[]>([])
   const [loading, setLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [historyForest, setHistoryForest] = useState<ForestArea | null>(null)
 
   const [formData, setFormData] = useState({
     name: '',
     registration_number: '',
     location: '',
+    status: 'ATIVA' as string,
   })
 
   const load = async () => {
@@ -55,6 +136,8 @@ export default function AdminForests() {
     load()
   }, [])
 
+  useRealtime('forest_areas', load)
+
   const handleOpenDialog = (f?: ForestArea) => {
     if (f) {
       setEditingId(f.id)
@@ -62,10 +145,11 @@ export default function AdminForests() {
         name: f.name,
         registration_number: f.registration_number || '',
         location: f.location || '',
+        status: f.status || (f.is_active === false ? 'INATIVA' : 'ATIVA'),
       })
     } else {
       setEditingId(null)
-      setFormData({ name: '', registration_number: '', location: '' })
+      setFormData({ name: '', registration_number: '', location: '', status: 'ATIVA' })
     }
     setIsDialogOpen(true)
   }
@@ -117,13 +201,14 @@ export default function AdminForests() {
                 <TableHead>Nome</TableHead>
                 <TableHead>Matrícula</TableHead>
                 <TableHead>Localização</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {forests.length === 0 && !loading && (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center py-8">
+                  <TableCell colSpan={5} className="text-center py-8">
                     Nenhuma floresta.
                   </TableCell>
                 </TableRow>
@@ -133,8 +218,19 @@ export default function AdminForests() {
                   <TableCell className="font-medium">{f.name}</TableCell>
                   <TableCell>{f.registration_number}</TableCell>
                   <TableCell>{f.location}</TableCell>
+                  <TableCell>
+                    <Badge variant={statusVariantFor(f.status)}>{f.status || '—'}</Badge>
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Histórico de status de ${f.name}`}
+                        onClick={() => setHistoryForest(f)}
+                      >
+                        <History className="w-4 h-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(f)}>
                         <Pencil className="w-4 h-4" />
                       </Button>
@@ -162,25 +258,46 @@ export default function AdminForests() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Nome</Label>
+              <Label htmlFor="forest-name">Nome</Label>
               <Input
+                id="forest-name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label>Número da Matrícula</Label>
+              <Label htmlFor="forest-registration">Número da Matrícula</Label>
               <Input
+                id="forest-registration"
                 value={formData.registration_number}
                 onChange={(e) => setFormData({ ...formData, registration_number: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label>Localização</Label>
+              <Label htmlFor="forest-location">Localização</Label>
               <Input
+                id="forest-location"
                 value={formData.location}
                 onChange={(e) => setFormData({ ...formData, location: e.target.value })}
               />
+            </div>
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select
+                value={formData.status}
+                onValueChange={(v) => setFormData({ ...formData, status: v })}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Selecione o status" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FOREST_STATUS_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {STATUS_LABEL[s] || s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <DialogFooter>
@@ -190,6 +307,8 @@ export default function AdminForests() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ForestHistoryDialog forest={historyForest} onOpenChange={() => setHistoryForest(null)} />
     </div>
   )
 }

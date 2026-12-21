@@ -31,7 +31,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
-import { getForestAreas, ForestArea } from '@/services/forest_areas'
+import { getForestAreas, statusVariantFor, ForestArea } from '@/services/forest_areas'
 import {
   Table,
   TableBody,
@@ -538,6 +538,7 @@ export default function AdminCategoryDocuments() {
               <TableHead>Status</TableHead>
               <TableHead>Fornecedor</TableHead>
               <TableHead>Área Florestal</TableHead>
+              <TableHead>Status da Floresta</TableHead>
               <TableHead>Data de Envio</TableHead>
               <TableHead>Vencimento</TableHead>
               <TableHead className="w-[180px] text-right">Ações</TableHead>
@@ -546,14 +547,14 @@ export default function AdminCategoryDocuments() {
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-8">
+                <TableCell colSpan={9} className="text-center py-8">
                   Carregando...
                 </TableCell>
               </TableRow>
             )}
             {!loading && filteredDocs.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-8">
+                <TableCell colSpan={9} className="text-center py-8">
                   Nenhum registro encontrado
                 </TableCell>
               </TableRow>
@@ -579,7 +580,23 @@ export default function AdminCategoryDocuments() {
                     doc.expand?.user?.email ||
                     '-'}
                 </TableCell>
-                <TableCell>{doc.expand?.forest_area?.name || '-'}</TableCell>
+                <TableCell>
+                  {(() => {
+                    const faId = doc.forest_area
+                    if (!faId) return <span className="text-muted-foreground">-</span>
+                    const fa = forestAreas.find((f) => f.id === faId)
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className="whitespace-nowrap">
+                          {fa?.name || doc.expand?.forest_area?.name || '-'}
+                        </span>
+                        {fa && (
+                          <Badge variant={statusVariantFor(fa.status)}>{fa.status || '—'}</Badge>
+                        )}
+                      </div>
+                    )
+                  })()}
+                </TableCell>
                 <TableCell>{new Date(doc.created).toLocaleDateString()}</TableCell>
                 <TableCell>
                   <ExpiryCell date={doc.expiration_date} />

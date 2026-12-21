@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { History, ChevronDown, ChevronRight } from 'lucide-react'
+import { History, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { EntityRowActions } from '@/components/admin/EntityRowActions'
 import { AdminDocumentUploadForm } from '@/components/admin/AdminDocumentUploadForm'
 import { EntityCreateDialogs } from '@/components/admin/EntityCreateDialogs'
@@ -29,7 +29,9 @@ import { getDocumentDefinitions } from '@/services/document_definitions'
 import type { DocumentDefinition } from '@/services/document_definitions'
 import { getCorporateGroupUserIds } from '@/services/suppliers'
 
-import type { ForestArea } from '@/services/forest_areas'
+import type { ForestArea, ForestStatus } from '@/services/forest_areas'
+import { ForestEditDialog, ForestHistoryDialog } from '@/components/admin/ForestDialogs'
+import { statusVariantFor } from '@/services/forest_areas'
 
 /** Módulos/áreas que um fornecedor pode ter, com o campo de vínculo em `documents`. */
 const MODULES = [
@@ -192,7 +194,8 @@ export default function AdminUploadDocuments() {
         const rec = await pb
           .collection(collection)
           .getOne(selectedModule.targetId, { requestKey: null })
-        if (!cancelled) setTargetInactive((rec as any).is_active === false)
+        if (!cancelled)
+          setTargetInactive((rec as any).is_active === false || (rec as any).status === 'INATIVA')
       } catch {
         if (!cancelled) setTargetInactive(false)
       }
@@ -393,6 +396,10 @@ export default function AdminUploadDocuments() {
       null,
     )
     const [dialogOpen, setDialogOpen] = useState(false)
+    const [editForest, setEditForest] = useState<ForestArea | null>(null)
+    const [editOpen, setEditOpen] = useState(false)
+    const [historyForest, setHistoryForest] = useState<ForestArea | null>(null)
+    const [historyOpen, setHistoryOpen] = useState(false)
 
     const loadEntities = useCallback(
       async (cancelled = false) => {
@@ -471,6 +478,19 @@ export default function AdminUploadDocuments() {
             </p>
           </div>
         </div>
+
+        {/* Editar / histórico da área florestal. */}
+        <ForestEditDialog
+          forest={editForest}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          onSaved={() => void loadEntities()}
+        />
+        <ForestHistoryDialog
+          forest={historyForest}
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+        />
 
         {/* Diálogos de cadastro rápido (Funcionário / Veículo / Contratado). */}
         <EntityCreateDialogs
@@ -590,7 +610,36 @@ export default function AdminUploadDocuments() {
                 forests,
                 (f) => [f.location].filter(Boolean).join(' • '),
                 (f) => f.name + (f.registration_number ? ` (${f.registration_number})` : ''),
-                (f) => f.is_active === false,
+                (f) => f.status === 'INATIVA' || (f.is_active === false && !f.status),
+              )}
+              statusOf={(f) => (f as ForestArea).status || ''}
+              rowActions={(f) => (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label={`Histórico de status de ${(f as ForestArea).name}`}
+                    onClick={() => {
+                      setHistoryForest(f as ForestArea)
+                      setHistoryOpen(true)
+                    }}
+                  >
+                    <History className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label={`Editar ${(f as ForestArea).name}`}
+                    onClick={() => {
+                      setEditForest(f as ForestArea)
+                      setEditOpen(true)
+                    }}
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </Button>
+                </>
               )}
               emptyText="Nenhuma área florestal cadastrada para este fornecedor."
               onSelect={onSelectModule}
@@ -622,6 +671,8 @@ function ModuleSection({
   onCreate,
   createLabel,
   createIcon,
+  statusOf,
+  rowActions,
 }: {
   moduleKey: ModuleKey
   title: string
@@ -631,6 +682,10 @@ function ModuleSection({
   records?: Record<string, any>[]
   /** Módulo para as ações de linha (null nas áreas florestais). */
   rowActionKind?: 'employee' | 'vehicle' | 'contract'
+  /** Status exibido como badge na linha (áreas florestais). */
+  statusOf?: (raw: any) => string
+  /** Ações extras de linha (editar/histórico das áreas florestais). */
+  rowActions?: (raw: any) => React.ReactNode
   /** Recarrega a lista após Inativar/Reativar/Excluir. */
   onRefresh?: () => void
   /** Cadastros excluídos (deleted_at) — entram na seção Histórico. */
@@ -682,12 +737,18 @@ function ModuleSection({
                 Excluído
               </Badge>
             ) : (
-              item.inactive && (
-                <Badge variant="outline" className="text-amber-600 border-amber-600/40">
-                  Inativo
-                </Badge>
-              )
+              <>
+                {item.inactive && !statusOf?.(raw) && (
+                  <Badge variant="outline" className="text-amber-600 border-amber-600/40">
+                    Inativo
+                  </Badge>
+                )}
+                {statusOf?.(raw) && (
+                  <Badge variant={statusVariantFor(statusOf(raw))}>{statusOf(raw)}</Badge>
+                )}
+              </>
             )}
+            {rowActions?.(raw)}
             {rowActionKind && raw && (
               <EntityRowActions
                 kind={rowActionKind}
